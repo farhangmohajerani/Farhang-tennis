@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { useStore } from '../lib/store';
 import { KPI_KEYS, type Match } from '../types';
 import { formatDate, type DictKey } from '../lib/i18n';
-import { href } from '../lib/router';
+import { href, navigate } from '../lib/router';
+import { useFamilyCoaching } from './Coaches';
 import { activePlayer, drillMap } from '../lib/reducer';
 import { playerLogs, stats } from '../lib/selectors';
 import { findConflicts, todayISO } from '../lib/schedule';
@@ -10,7 +10,7 @@ import { Badge, Card, Empty, Icon, KpiTile, PageHeader, SectionTitle } from '../
 import { PlayerForm } from '../components/Players';
 import { ParentConnect } from '../components/ParentLink';
 import { CoachRequestsBanner } from '../components/TeamPanel';
-import { CoachesModal, FindCoachCard, FindPlayersCard, IncomingRequestsCard, useMe, useSocialState, VerifiedBadge, WhoLine } from '../components/Social';
+import { FindCoachCard, FindPlayersCard, IncomingRequestsCard, useMe, useSocialState, VerifiedBadge, WhoLine } from '../components/Social';
 import { getSocial } from '../lib/social';
 import { Guide, NotifyPrompt, PlanSwitcher, usePlanChoice } from '../components/Onboarding';
 import { daysBetween, matchesOfPlayer } from '../lib/competition';
@@ -83,8 +83,11 @@ function FamilyHome() {
   const player = state.players.find((p) => p.id === adapter.myId) ?? activePlayer(state);
   const { plans, plan, choose } = usePlanChoice(player?.id);
   const { conns } = useSocialState();
-  const [coachesOpen, setCoachesOpen] = useState(false);
+  const coaching = useFamilyCoaching();
   const coaches = (conns ?? []).filter((c) => c.status === 'accepted');
+  // Coaches agreed through a request or an invite link (one row per coach and player).
+  const coachPlans = coaching?.plans ?? [];
+  const noCoach = !coaches.length && !coachPlans.length && !(coaching?.requests ?? []).some((r) => r.status === 'pending' || r.status === 'countered');
   const today = todayISO();
   const drills = drillMap(state);
   const all = player ? matchesOfPlayer(state, player.id) : [];
@@ -98,7 +101,7 @@ function FamilyHome() {
       <Guide />
       <IncomingRequestsCard />
       <NotifyPrompt />
-      {conns !== null && !coaches.length && <FindCoachCard />}
+      {conns !== null && coaching !== undefined && noCoach && <FindCoachCard />}
       {live.map((m) => (
         <LiveCard key={m.id} m={m} name={name} />
       ))}
@@ -160,21 +163,34 @@ function FamilyHome() {
             <Card className="p-5" data-testid="family-coaches">
               <SectionTitle
                 aside={
-                  <button type="button" className="text-sm font-semibold text-accent" onClick={() => setCoachesOpen(true)} data-testid="family-manage-coaches">
+                  <button type="button" className="text-sm font-semibold text-accent" onClick={() => navigate('coaches')} data-testid="family-manage-coaches">
                     {t('manage')} →
                   </button>
                 }
               >
                 {t('myCoachesTitle')}
               </SectionTitle>
-              {coaches.length ? (
+              {coaches.length || coachPlans.length ? (
                 <ul className="flex flex-col gap-2">
-                  {coaches.map((c) => (
-                    <li key={c.username}>
-                      <span className="font-semibold">{c.displayName}</span> {c.verified && <VerifiedBadge />}
-                      <WhoLine p={c} />
+                  {coachPlans.map((p) => (
+                    <li key={p.id}>
+                      <a href={href(`coaches-plan-${p.id}`)} className="font-semibold hover:text-accent" data-testid="dash-coach-plan">
+                        {p.coach.name}
+                      </a>{' '}
+                      {p.coach.verified && <VerifiedBadge />}
+                      <span className="block text-[13px] text-muted">
+                        {[me?.holder === 'player' ? '' : p.playerName, p.sessions === null ? '' : `${p.used}/${p.sessions}`].filter(Boolean).join(' · ')}
+                      </span>
                     </li>
                   ))}
+                  {coaches
+                    .filter((c) => !coachPlans.some((p) => p.coach.username === c.username))
+                    .map((c) => (
+                      <li key={c.username}>
+                        <span className="font-semibold">{c.displayName}</span> {c.verified && <VerifiedBadge />}
+                        <WhoLine p={c} />
+                      </li>
+                    ))}
                 </ul>
               ) : (
                 <p className="text-sm text-muted">{t('noCoachYet')}</p>
@@ -188,7 +204,6 @@ function FamilyHome() {
           {t('nav_progress')} →
         </a>
       )}
-      {coachesOpen && <CoachesModal onClose={() => setCoachesOpen(false)} />}
     </div>
   );
 }

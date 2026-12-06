@@ -14,6 +14,7 @@ import { MatchSetup } from './pages/MatchSetup';
 import { TournamentDetail } from './pages/TournamentDetail';
 import { ProfilePage } from './pages/Profile';
 import { FamilyPage, JoinPage } from './pages/Family';
+import { CoachesPage, CoachingPage, CoachInvitePage } from './pages/Coaches';
 
 export function App() {
   const { name, param } = useRoute();
@@ -58,6 +59,15 @@ export function App() {
       break;
     case 'family':
       page = <FamilyPage param={param} />;
+      break;
+    case 'coaches':
+      page = <CoachesPage param={param} />;
+      break;
+    case 'coaching':
+      page = <CoachingPage param={param} />;
+      break;
+    case 'cinvite':
+      page = <CoachInvitePage token={param} key={param} />;
       break;
     case 'join':
       page = <JoinPage token={param} key={param} />;

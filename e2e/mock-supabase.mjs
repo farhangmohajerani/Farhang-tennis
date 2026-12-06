@@ -80,11 +80,18 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
   const familyAttempts = []; // {user_id, at}
   const familyEvents = []; // {id, family_id, kind, actor, subject_user, subject_player, subject_name, created_at}
   const familySeen = new Map(); // user_id -> iso
+  // Coaching (supabase/coaching.sql): plans end, requests close; nothing is deleted.
+  const coachPlans = []; // {id, coach_id, player_id, sessions, minutes, start_date, goal, created_by, created_at, ended_at, ended_by}
+  const coachRequests = []; // {id, kind, coach_id, player_id, plan_id, requested_by, sessions, minutes, start_date, note, status, counter, reply_note, created_at, expires_at, responded_at, responded_by}
+  const coachSessions = []; // {id, plan_id, on_date, status, note, logged_by, created_at}
+  const coachInvites = new Map(); // token -> {token, coach_id, created_at, expires_at, revoked_at}
   /** What the notify function sent (the push services are not called in tests). */
   const pushes = [];
   let clock = 0;
-  const stamp = () => new Date(Date.UTC(2026, 0, 1) + ++clock * 1000).toISOString();
-  const now = () => new Date(Date.UTC(2026, 0, 1) + clock * 1000).getTime();
+  // Starts now (whole second), then one second per change, so the order of changes is always clear.
+  const start = Math.floor(Date.now() / 1000) * 1000;
+  const stamp = () => new Date(start + ++clock * 1000).toISOString();
+  const now = () => new Date(start + clock * 1000).getTime();
 
   const role = (u) => staff.get(u?.id)?.role ?? null;
   const isAdmin = (u) => role(u) === 'admin';
@@ -100,6 +107,7 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
   const docPlayer = (path, data) => (isPlayerPath(path) ? seg(path) : /^academy\/data\/(plans|logs|tournaments|matches)\//.test(path) ? data?.playerId ?? null : null);
   const canCoachPlayer = (u, p) => {
     if (!u || !p || blocked(u)) return false;
+    if (coachPlans.some((c) => c.coach_id === u.id && c.player_id === p && !c.ended_at)) return true;
     if (UUID.test(p)) return connections.get(`${u.id}|${p}`)?.status === 'accepted';
     const d = docs.get(`academy/data/players/${p}`)?.data;
     return !!d && d.ownerId === u.id && d.archived !== true;
@@ -314,7 +322,288 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
     return { ok: true, familyId: inv.family_id };
   };
 
+  // ---- coaching (supabase/coaching.sql) ----
+  const realToday = () => new Date().toISOString().slice(0, 10);
+  const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400e3).toISOString().slice(0, 10);
+  const managesPlayer = (u, p) => !!u && !!p && !blocked(u) && (isFamilyOf(u, p) || (p === u.id && profiles.get(u.id)?.kind === 'family' && profiles.get(u.id)?.holder === 'player'));
+  const managedPlayers = (u) => {
+    ensureFamily(u);
+    return [...docs.values()]
+      .filter((d) => isPlayerPath(d.path) && (isFamilyOf(u, d.data.id) || (d.data.id === u.id && profiles.get(u.id)?.holder === 'player')))
+      .map((d) => ({ id: d.data.id, name: d.data.name, birthYear: d.data.birthYear ?? null }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  };
+  const coachCard = (cid) => {
+    const p = profiles.get(cid);
+    return p && {
+      username: p.username, name: p.display_name, verified: !!p.verified, club: p.details?.club ?? null, city: p.details?.city ?? null,
+      certifications: p.details?.certifications ?? null, bio: p.details?.bio ?? null, yearsCoaching: p.details?.yearsCoaching ?? null,
+    };
+  };
+  const coachLog = (u, player, kind) => {
+    const fc = familyChildren.find((c) => c.player_id === player && !c.removed_at);
+    if (fc) familyLog(u, fc.family_id, kind, null, player, childName(player));
+  };
+  const isOpen = (r) => r.status === 'pending' || r.status === 'countered';
+  const expired = (r) => Date.parse(r.expires_at) <= now();
+  const birthYearOf = (pid) => docs.get(`academy/data/players/${pid}`)?.data.birthYear ?? null;
+  const requestJson = (r) => ({
+    id: r.id, kind: r.kind, coach: coachCard(r.coach_id), playerId: r.player_id, playerName: childName(r.player_id), birthYear: birthYearOf(r.player_id),
+    planId: r.plan_id, sessions: r.sessions, minutes: r.minutes, startDate: r.start_date, note: r.note,
+    status: isOpen(r) && expired(r) ? 'expired' : r.status, counter: r.counter, replyNote: r.reply_note,
+    createdAt: r.created_at, expiresAt: r.expires_at, respondedAt: r.responded_at, requestedByName: parentName(r.requested_by), byPlayer: r.requested_by === r.player_id && profiles.get(r.requested_by)?.holder === 'player',
+  });
+  const used = (planId) => coachSessions.filter((s) => s.plan_id === planId && s.status !== 'cancelled').length;
+  const planJson = (c) => ({
+    id: c.id, coach: coachCard(c.coach_id), playerId: c.player_id, playerName: childName(c.player_id), birthYear: birthYearOf(c.player_id),
+    sessions: c.sessions, minutes: c.minutes, startDate: c.start_date, goal: c.goal, createdAt: c.created_at, endedAt: c.ended_at,
+    used: used(c.id),
+    history: coachSessions
+      .filter((s) => s.plan_id === c.id)
+      .sort((a, b) => b.on_date.localeCompare(a.on_date) || b.id - a.id)
+      .map((s) => ({ id: s.id, date: s.on_date, status: s.status, note: s.note })),
+    openMore: (() => {
+      const r = coachRequests.find((x) => x.plan_id === c.id && x.kind === 'more' && isOpen(x) && !expired(x));
+      return r ? requestJson(r) : null;
+    })(),
+  });
+  const activePlan = (coach, player) => coachPlans.find((c) => c.coach_id === coach && c.player_id === player && !c.ended_at);
+  const closeExpired = (coach, player) => {
+    for (const r of coachRequests) if (r.coach_id === coach && r.player_id === player && isOpen(r) && expired(r)) Object.assign(r, { status: 'cancelled', responded_at: stamp() });
+  };
+  const openRequest = (coach, player) => coachRequests.find((r) => r.coach_id === coach && r.player_id === player && isOpen(r));
+  const badDate = (d) => d != null && (d < addDays(realToday(), -1) || d > addDays(realToday(), 365));
+  const agree = (r, sessions, minutes, start) => {
+    if (r.kind === 'more') {
+      const c = coachPlans.find((x) => x.id === r.plan_id && !x.ended_at);
+      Object.assign(c, { sessions: (c.sessions ?? used(c.id)) + sessions, minutes });
+      return c.id;
+    }
+    const c = { id: crypto.randomUUID(), coach_id: r.coach_id, player_id: r.player_id, sessions, minutes, start_date: start, goal: null, created_by: r.requested_by, created_at: stamp(), ended_at: null, ended_by: null };
+    coachPlans.push(c);
+    return c.id;
+  };
+  const tidyNote = (v) => (String(v ?? '').trim() ? String(v).trim() : null);
+
   const rpc = {
+    coach_search(u, a) {
+      const norm = (v) => String(v ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const q = norm(a.p_query).replace(/[^\p{L}\p{N}_. '-]/gu, '').trim();
+      if (myKind(u) !== 'family' || q.length < 2 || blocked(u)) return [];
+      return [...profiles.values()]
+        .filter((p) => p.kind === 'coach' && !p.blocked)
+        .filter((p) => [p.first_name, p.last_name, p.display_name, p.details?.city].some((x) => norm(x).startsWith(q)) || norm(p.display_name).includes(' ' + q) || norm(p.details?.club).includes(q))
+        .sort((x, y) => Number(!!y.verified) - Number(!!x.verified) || norm(x.display_name).localeCompare(norm(y.display_name)))
+        .slice(0, 20)
+        .map((p) => ({ username: p.username, display_name: p.display_name, verified: !!p.verified, club: p.details?.club ?? null, city: p.details?.city ?? null, certifications: p.details?.certifications ?? null }));
+    },
+    coach_profile(u, a) {
+      if (myKind(u) !== 'family') return null;
+      const c = byUsername(a.p_username);
+      if (!c || c.kind !== 'coach' || c.blocked) return null;
+      return {
+        ...coachCard(c.user_id),
+        players: managedPlayers(u).map((m) => {
+          const r = openRequest(c.user_id, m.id);
+          return { id: m.id, name: m.name, planId: activePlan(c.user_id, m.id)?.id ?? null, requestId: r && !expired(r) ? r.id : null };
+        }),
+      };
+    },
+    coaching_request(u, a) {
+      if (myKind(u) !== 'family') return { error: 'not_family' };
+      if (blocked(u)) return { error: 'blocked' };
+      ensureFamily(u);
+      const c = byUsername(a.p_username);
+      if (!c || c.kind !== 'coach' || c.blocked) return { error: 'not_found' };
+      const players = a.p_players ?? [];
+      if (!players.length || players.length > 10) return { error: 'no_player' };
+      if (!(a.p_sessions >= 1 && a.p_sessions <= 50)) return { error: 'bad_sessions' };
+      if (![60, 90].includes(a.p_minutes)) return { error: 'bad_minutes' };
+      if (badDate(a.p_start)) return { error: 'bad_date' };
+      const note = tidyNote(a.p_note);
+      if ((note ?? '').length > 300) return { error: 'too_long' };
+      for (const p of players) {
+        if (!managesPlayer(u, p)) return { error: 'not_family' };
+        if (activePlan(c.user_id, p)) return { error: 'already_coached' };
+      }
+      const ids = [];
+      for (const p of players) {
+        closeExpired(c.user_id, p);
+        if (openRequest(c.user_id, p)) return { error: 'already_requested' };
+        const created = stamp();
+        const r = {
+          id: crypto.randomUUID(), kind: 'new', coach_id: c.user_id, player_id: p, plan_id: null, requested_by: u.id, sessions: a.p_sessions, minutes: a.p_minutes,
+          start_date: a.p_start ?? null, note, status: 'pending', counter: null, reply_note: null, created_at: created,
+          expires_at: new Date(Date.parse(created) + 14 * 86400e3).toISOString(), responded_at: null, responded_by: null,
+        };
+        coachRequests.push(r);
+        ids.push(r.id);
+      }
+      return { ok: true, ids };
+    },
+    coaching_more(u, a) {
+      const c = coachPlans.find((x) => x.id === a.p_plan && !x.ended_at);
+      if (!c || !managesPlayer(u, c.player_id)) return { error: 'not_found' };
+      if (!(a.p_sessions >= 1 && a.p_sessions <= 50)) return { error: 'bad_sessions' };
+      if (![60, 90].includes(a.p_minutes)) return { error: 'bad_minutes' };
+      closeExpired(c.coach_id, c.player_id);
+      if (openRequest(c.coach_id, c.player_id)) return { error: 'already_requested' };
+      const created = stamp();
+      const r = {
+        id: crypto.randomUUID(), kind: 'more', coach_id: c.coach_id, player_id: c.player_id, plan_id: c.id, requested_by: u.id, sessions: a.p_sessions, minutes: a.p_minutes,
+        start_date: null, note: tidyNote(a.p_note), status: 'pending', counter: null, reply_note: null, created_at: created,
+        expires_at: new Date(Date.parse(created) + 14 * 86400e3).toISOString(), responded_at: null, responded_by: null,
+      };
+      coachRequests.push(r);
+      return { ok: true, id: r.id };
+    },
+    coaching_cancel(u, a) {
+      const r = coachRequests.find((x) => x.id === a.p_id);
+      if (!r || !managesPlayer(u, r.player_id)) return { error: 'not_found' };
+      if (!isOpen(r)) return { error: 'closed' };
+      Object.assign(r, { status: 'cancelled', responded_at: stamp(), responded_by: u.id });
+      return { ok: true };
+    },
+    coaching_answer(u, a) {
+      const r = coachRequests.find((x) => x.id === a.p_id);
+      if (!r) return { error: 'not_found' };
+      if (blocked(u)) return { error: 'blocked' };
+      const note = tidyNote(a.p_note);
+      if (!isOpen(r)) return { error: 'closed' };
+      if (expired(r)) return { error: 'expired' };
+      if (r.coach_id === u.id && r.status === 'pending') {
+        if (a.p_action === 'accept') {
+          if (r.kind === 'new' && activePlan(u.id, r.player_id)) return { error: 'already_coached' };
+          const plan = agree(r, r.sessions, r.minutes, r.start_date);
+          Object.assign(r, { status: 'accepted', responded_at: stamp(), responded_by: u.id, reply_note: note, plan_id: plan });
+          coachLog(u, r.player_id, 'coach_accepted');
+          return { ok: true, planId: plan };
+        }
+        if (a.p_action === 'decline') {
+          Object.assign(r, { status: 'declined', responded_at: stamp(), responded_by: u.id, reply_note: note });
+          coachLog(u, r.player_id, 'coach_declined');
+          return { ok: true };
+        }
+        if (a.p_action === 'counter') {
+          if (!(a.p_sessions >= 1 && a.p_sessions <= 50)) return { error: 'bad_sessions' };
+          if (![60, 90].includes(a.p_minutes)) return { error: 'bad_minutes' };
+          if (badDate(a.p_start)) return { error: 'bad_date' };
+          if (a.p_sessions === r.sessions && a.p_minutes === r.minutes && (a.p_start ?? null) === (r.start_date ?? null)) return { error: 'no_change' };
+          const at = stamp();
+          Object.assign(r, {
+            status: 'countered', responded_at: at, responded_by: u.id,
+            counter: { sessions: a.p_sessions, minutes: a.p_minutes, startDate: a.p_start ?? null, note },
+            expires_at: new Date(Date.parse(at) + 14 * 86400e3).toISOString(),
+          });
+          coachLog(u, r.player_id, 'coach_countered');
+          return { ok: true };
+        }
+        return { error: 'bad_action' };
+      }
+      if (r.status === 'countered' && managesPlayer(u, r.player_id)) {
+        if (a.p_action === 'accept') {
+          if (r.kind === 'new' && activePlan(r.coach_id, r.player_id)) return { error: 'already_coached' };
+          const plan = agree(r, r.counter.sessions, r.counter.minutes, r.counter.startDate ?? null);
+          Object.assign(r, { status: 'accepted', responded_at: stamp(), responded_by: u.id, plan_id: plan });
+          return { ok: true, planId: plan };
+        }
+        if (a.p_action === 'decline') {
+          Object.assign(r, { status: 'declined', responded_at: stamp(), responded_by: u.id });
+          return { ok: true };
+        }
+        return { error: 'bad_action' };
+      }
+      return { error: 'not_found' };
+    },
+    coaching_log_session(u, a) {
+      const c = coachPlans.find((x) => x.id === a.p_plan && !x.ended_at);
+      if (!c || c.coach_id !== u.id || blocked(u)) return { error: 'not_found' };
+      if (!['held', 'no_show', 'cancelled'].includes(a.p_status)) return { error: 'bad_status' };
+      if (!a.p_date || a.p_date > addDays(realToday(), 1) || a.p_date < addDays(realToday(), -60)) return { error: 'bad_date' };
+      const n = used(c.id);
+      if (a.p_status !== 'cancelled' && c.sessions != null && n >= c.sessions) return { error: 'no_sessions_left' };
+      coachSessions.push({ id: coachSessions.length + 1, plan_id: c.id, on_date: a.p_date, status: a.p_status, note: tidyNote(a.p_note), logged_by: u.id, created_at: stamp() });
+      coachLog(u, c.player_id, 'session_logged');
+      return { ok: true, used: n + (a.p_status === 'cancelled' ? 0 : 1) };
+    },
+    coaching_set_goal(u, a) {
+      const c = coachPlans.find((x) => x.id === a.p_plan && !x.ended_at);
+      if (!c || !managesPlayer(u, c.player_id)) return { error: 'not_found' };
+      const areas = a.p_areas ?? [];
+      const ok = ['serve', 'forehand', 'backhand', 'return', 'volley', 'footwork', 'fitness', 'matchplay', 'confidence'];
+      if (areas.length > 3 || areas.some((x) => !ok.includes(x)) || new Set(areas).size !== areas.length) return { error: 'bad_areas' };
+      const target = tidyNote(a.p_target);
+      const note = tidyNote(a.p_note);
+      if ((target ?? '').length > 80 || (note ?? '').length > 300) return { error: 'too_long' };
+      if (!areas.length && !target && !note) return { error: 'empty' };
+      c.goal = { areas, target, note, setBy: parentName(u.id), setAt: stamp() };
+      return { ok: true };
+    },
+    coaching_end(u, a) {
+      const c = coachPlans.find((x) => x.id === a.p_plan && !x.ended_at);
+      if (!c || !(c.coach_id === u.id || managesPlayer(u, c.player_id))) return { error: 'not_found' };
+      Object.assign(c, { ended_at: stamp(), ended_by: u.id });
+      for (const r of coachRequests) if (r.plan_id === c.id && isOpen(r)) Object.assign(r, { status: 'cancelled', responded_at: stamp(), responded_by: u.id });
+      if (c.coach_id === u.id) coachLog(u, c.player_id, 'coach_ended');
+      return { ok: true };
+    },
+    coaching_overview(u) {
+      const kind = myKind(u);
+      if (!kind) return null;
+      const recent = (r) => isOpen(r) || (r.responded_at && now() - Date.parse(r.responded_at) < 30 * 86400e3);
+      const byNew = (x, y) => y.created_at.localeCompare(x.created_at);
+      if (kind === 'coach') {
+        const inv = [...coachInvites.values()].filter((i) => i.coach_id === u.id && !i.revoked_at && Date.parse(i.expires_at) > now()).sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
+        return {
+          side: 'coach',
+          requests: coachRequests.filter((r) => r.coach_id === u.id && recent(r)).sort(byNew).map(requestJson),
+          plans: coachPlans.filter((c) => c.coach_id === u.id && !c.ended_at).sort((x, y) => childName(x.player_id).localeCompare(childName(y.player_id))).map(planJson),
+          invite: inv ? { token: inv.token, expiresAt: inv.expires_at } : null,
+        };
+      }
+      const players = managedPlayers(u);
+      return {
+        side: 'family',
+        players,
+        requests: coachRequests.filter((r) => r.kind === 'new' && managesPlayer(u, r.player_id) && recent(r)).sort(byNew).map(requestJson),
+        plans: coachPlans.filter((c) => !c.ended_at && managesPlayer(u, c.player_id)).sort((x, y) => x.created_at.localeCompare(y.created_at)).map(planJson),
+      };
+    },
+    coach_new_invite(u) {
+      if (myKind(u) !== 'coach' || blocked(u)) return { error: 'not_coach' };
+      for (const i of coachInvites.values()) if (i.coach_id === u.id && !i.revoked_at) i.revoked_at = stamp();
+      const token = crypto.randomBytes(32).toString('hex');
+      const created = stamp();
+      const expiresAt = new Date(Date.parse(created) + 14 * 86400e3).toISOString();
+      coachInvites.set(token, { token, coach_id: u.id, created_at: created, expires_at: expiresAt, revoked_at: null });
+      return { ok: true, token, expiresAt };
+    },
+    coach_invite_info(_u, a) {
+      const t = String(a.p_token ?? '');
+      if (!/^[0-9a-f]{64}$/.test(t)) return { error: 'invalid' };
+      const i = coachInvites.get(t);
+      if (!i || profiles.get(i.coach_id)?.blocked) return { error: 'invalid' };
+      if (i.revoked_at || Date.parse(i.expires_at) <= now()) return { error: 'expired' };
+      const { username: _x, ...coach } = coachCard(i.coach_id);
+      return { ok: true, coach };
+    },
+    coach_invite_accept(u, a) {
+      if (myKind(u) !== 'family') return { error: 'not_family' };
+      ensureFamily(u);
+      const i = coachInvites.get(String(a.p_token ?? ''));
+      if (!i || i.revoked_at || Date.parse(i.expires_at) <= now()) return { error: 'invalid' };
+      const players = a.p_players ?? [];
+      if (!players.length || players.length > 10) return { error: 'no_player' };
+      if (players.some((p) => !managesPlayer(u, p))) return { error: 'not_family' };
+      let added = 0;
+      for (const p of players) {
+        if (activePlan(i.coach_id, p)) continue;
+        coachPlans.push({ id: crypto.randomUUID(), coach_id: i.coach_id, player_id: p, sessions: null, minutes: null, start_date: null, goal: null, created_by: u.id, created_at: stamp(), ended_at: null, ended_by: null });
+        for (const r of coachRequests) if (r.coach_id === i.coach_id && r.player_id === p && isOpen(r)) Object.assign(r, { status: 'cancelled', responded_at: stamp(), responded_by: u.id });
+        added++;
+      }
+      return { ok: true, added, coach: coachCard(i.coach_id).name };
+    },
     my_family(u) {
       const fam = ensureFamily(u);
       if (!fam) return null;
@@ -980,6 +1269,7 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
     }
     // The invite link's page is shown before signing in (granted to anon in supabase/family.sql).
     if (p === '/rest/v1/rpc/family_invite_info') return send(200, rpc.family_invite_info(null, json));
+    if (p === '/rest/v1/rpc/coach_invite_info') return send(200, rpc.coach_invite_info(null, json));
     const u = who(req);
     if (!u) return send(401, { message: 'JWT required' });
     if (p === '/auth/v1/user' && req.method === 'GET') return u.service ? send(401, {}) : send(200, { id: u.id, email: u.email });
@@ -1104,5 +1394,5 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       canDelete: (path) => canDelete(user, path, docs.get(path)?.data),
     };
   };
-  return new Promise((r) => server.listen(port, () => r({ server, docs, staff, invites, subs, users, profiles, connections, links, pushSubs, matchNotes, appKeys, pushes, linkFor, as, families, familyParents, familyChildren, familyInvites, familyEvents })));
+  return new Promise((r) => server.listen(port, () => r({ server, docs, staff, invites, subs, users, profiles, connections, links, pushSubs, matchNotes, appKeys, pushes, linkFor, as, families, familyParents, familyChildren, familyInvites, familyEvents, coachPlans, coachRequests, coachSessions, coachInvites })));
 }

@@ -114,7 +114,18 @@ export interface FamilyInfo {
   /** The current invite (admin only). */
   invite: { code: string; token: string; expiresAt: string } | null;
 }
-export type FamilyEventKind = 'parent_joined' | 'parent_removed' | 'parent_left' | 'child_added' | 'child_removed' | 'admin_changed';
+export type FamilyEventKind =
+  | 'parent_joined'
+  | 'parent_removed'
+  | 'parent_left'
+  | 'child_added'
+  | 'child_removed'
+  | 'admin_changed'
+  | 'coach_accepted'
+  | 'coach_countered'
+  | 'coach_declined'
+  | 'coach_ended'
+  | 'session_logged';
 export interface FamilyEvent {
   id: number;
   kind: FamilyEventKind;
@@ -173,7 +184,97 @@ export interface Social {
   makeAdmin(userId: string): Promise<Result>;
   familyEvents(): Promise<FamilyEvent[]>;
   markFamilySeen(): Promise<Result>;
+  /* ---- coaching (supabase/coaching.sql) ---- */
+  coachSearch(q: string): Promise<CoachHit[]>;
+  coachProfile(username: string): Promise<CoachProfile | null>;
+  coaching(): Promise<CoachingOverview | null>;
+  requestCoach(username: string, players: string[], sessions: number, minutes: Minutes, start: string | null, note: string): Promise<Result & { ids?: string[] }>;
+  moreSessions(planId: string, sessions: number, minutes: Minutes, note: string): Promise<Result & { id?: string }>;
+  cancelRequest(id: string): Promise<Result>;
+  /** Coach: accept, decline or counter a pending request. Family: accept or decline a counter. */
+  answerRequest(id: string, action: 'accept' | 'decline' | 'counter', counter?: { sessions: number; minutes: Minutes; start: string | null }, note?: string): Promise<Result & { planId?: string }>;
+  logSession(planId: string, date: string, status: SessionStatus, note: string): Promise<Result & { used?: number }>;
+  setGoal(planId: string, areas: string[], target: string, note: string): Promise<Result>;
+  endPlan(planId: string): Promise<Result>;
+  coachNewInvite(): Promise<Result & { token?: string; expiresAt?: string }>;
+  coachInviteInfo(token: string): Promise<CoachInviteInfo>;
+  coachInviteAccept(token: string, players: string[]): Promise<Result & { added?: number; coach?: string }>;
 }
+
+/* ---- Coaching: requests with a session count, plans, logged sessions, goals, coach invite links ---- */
+export type Minutes = 60 | 90;
+export type SessionStatus = 'held' | 'no_show' | 'cancelled';
+export interface CoachCard {
+  username: string;
+  name: string;
+  verified: boolean;
+  club: string | null;
+  city: string | null;
+  certifications: string | null;
+  bio: string | null;
+  yearsCoaching: string | null;
+}
+export interface CoachHit {
+  username: string;
+  displayName: string;
+  verified: boolean;
+  club: string | null;
+  city: string | null;
+  certifications: string | null;
+}
+export interface CoachProfile extends CoachCard {
+  /** The players this person manages, and where each stands with this coach. */
+  players: { id: string; name: string; planId: string | null; requestId: string | null }[];
+}
+export type RequestStatus = 'pending' | 'countered' | 'accepted' | 'declined' | 'cancelled' | 'expired';
+export interface CoachRequest {
+  id: string;
+  kind: 'new' | 'more';
+  coach: CoachCard;
+  playerId: string;
+  playerName: string;
+  birthYear: number | null;
+  planId: string | null;
+  sessions: number;
+  minutes: Minutes;
+  startDate: string | null;
+  note: string | null;
+  status: RequestStatus;
+  counter: { sessions: number; minutes: Minutes; startDate: string | null; note: string | null } | null;
+  replyNote: string | null;
+  createdAt: string;
+  expiresAt: string;
+  respondedAt: string | null;
+  requestedByName: string | null;
+  byPlayer: boolean;
+}
+export interface CoachGoal {
+  areas: string[];
+  target: string | null;
+  note: string | null;
+  setBy: string | null;
+  setAt: string;
+}
+export interface CoachPlan {
+  id: string;
+  coach: CoachCard;
+  playerId: string;
+  playerName: string;
+  birthYear: number | null;
+  /** null: no count agreed (joined with an invite link). */
+  sessions: number | null;
+  minutes: Minutes | null;
+  startDate: string | null;
+  goal: CoachGoal | null;
+  createdAt: string;
+  used: number;
+  history: { id: number; date: string; status: SessionStatus; note: string | null }[];
+  openMore: CoachRequest | null;
+}
+export type CoachingOverview =
+  | { side: 'coach'; requests: CoachRequest[]; plans: CoachPlan[]; invite: { token: string; expiresAt: string } | null }
+  | { side: 'family'; players: { id: string; name: string; birthYear: number | null }[]; requests: CoachRequest[]; plans: CoachPlan[] };
+export type CoachInviteInfo = { ok?: boolean; error?: string; coach?: Omit<CoachCard, 'username'> };
 /** What an invite link shows before joining: first names only. */
 export type InviteInfo = { ok?: boolean; error?: string; inviter?: string; children?: string[]; expiresAt?: string };
 

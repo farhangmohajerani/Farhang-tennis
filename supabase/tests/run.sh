@@ -13,7 +13,7 @@ dir="$(mktemp -d /tmp/pgtest-XXXXXX)"
 chmod 777 "$dir"
 cp "$sql"/academy.sql "$sql"/coach-requests.sql "$sql"/subscriptions.sql "$sql"/invites.sql "$sql"/family-matches.sql \
    "$sql"/staff-codes.sql "$sql"/social.sql "$sql"/social-2.sql "$here"/stub.sql "$here"/social-test.sql "$here"/del-test.sql \
-   "$here"/social2-test.sql "$sql"/social-3.sql "$here"/social3-test.sql "$sql"/family.sql "$here"/family-test.sql "$dir"/
+   "$here"/social2-test.sql "$sql"/social-3.sql "$here"/social3-test.sql "$sql"/family.sql "$here"/family-test.sql "$sql"/coaching.sql "$here"/coaching-test.sql "$dir"/
 chmod 644 "$dir"/*.sql
 port=5499
 run "'$bin/initdb' -D '$dir/data' -A trust -U postgres >/dev/null"
@@ -51,4 +51,12 @@ psql "-f '$dir/family-test.sql'" >/dev/null
 psql "-At -c \"select format('families: children, parents, invites, removal: %s of %s passed', count(*) filter (where ok), count(*)) from public.qa_results where n > $before\""
 psql "-At -c \"select '  FAILED: ' || label from public.qa_results where ok is not true and n > $before order by n\""
 f5=$(psql "-At -c \"select count(*) from public.qa_results where ok is not true and n > $before\"")
-[ "$f1" = 0 ] && [ "$f2" = 0 ] && [ "$f3" = 0 ] && [ "$f4" = 0 ] && [ "$f5" = 0 ]
+# Upgrade path: coaching.sql (requests with a session count, plans, invite links), run twice.
+before=$(psql "-At -c \"select coalesce(max(n), 0) from public.qa_results\"")
+psql "-f '$dir/coaching.sql'" >/dev/null
+psql "-f '$dir/coaching.sql'" >/dev/null
+psql "-f '$dir/coaching-test.sql'" >/dev/null
+psql "-At -c \"select format('coaches: requests, plans, sessions, goals, invites: %s of %s passed', count(*) filter (where ok), count(*)) from public.qa_results where n > $before\""
+psql "-At -c \"select '  FAILED: ' || label from public.qa_results where ok is not true and n > $before order by n\""
+f6=$(psql "-At -c \"select count(*) from public.qa_results where ok is not true and n > $before\"")
+[ "$f1" = 0 ] && [ "$f2" = 0 ] && [ "$f3" = 0 ] && [ "$f4" = 0 ] && [ "$f5" = 0 ] && [ "$f6" = 0 ]

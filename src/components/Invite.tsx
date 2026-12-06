@@ -5,7 +5,8 @@
  */
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import type { SupabaseAuth } from '../lib/storage';
-import { CONSENT_VERSION, type InviteInfo } from '../lib/social';
+import { CONSENT_VERSION, type CoachInviteInfo, type InviteInfo } from '../lib/social';
+import { coachText } from '../lib/coachText';
 import { T, fa, friendly } from '../lib/authText';
 import { familyText, nameList } from '../lib/familyText';
 import { AuthPage, Check, EmailInput, Field, I, Message, PasswordInput, Rule, Svg, Title, cleanName, fieldCls, linkCls, namesOk, primaryCls, secondaryCls } from './Auth';
@@ -231,4 +232,88 @@ export function InviteGate({
   }
   // Each screen is its own tree, so a button is never reused as another screen's submit button.
   return <Fragment key={step}>{page}</Fragment>;
+}
+
+/* ───────── A coach's invite link (#cinvite-<token>) opened before signing in ───────── */
+/** The coach invite to open after signing in (kept on this device until then). */
+export const PENDING_CINVITE = 'tennis-progress:cinvite';
+
+export function coachInviteTokenFromHash(): string | null {
+  const m = /^#cinvite-([0-9a-f]{64})$/i.exec(window.location.hash);
+  return m ? m[1] : null;
+}
+
+export function CoachInviteGate({
+  token,
+  info: fetchInfo,
+  onAccept,
+  onLeave,
+}: {
+  token: string;
+  info: (token: string) => Promise<CoachInviteInfo>;
+  /** Remember the invite, then sign in or create an account. */
+  onAccept: () => void;
+  onLeave: () => void;
+}) {
+  const c = coachText(lang);
+  const [info, setInfo] = useState<CoachInviteInfo | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchInfo(token)
+      .then((r) => live && setInfo(r))
+      .catch(() => live && setInfo({ error: 'failed' }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+  if (!info)
+    return (
+      <AuthPage testId="cinvite-loading">
+        <p className="mt-10 text-center text-muted">{c('loading')}</p>
+      </AuthPage>
+    );
+  const coach = info.coach;
+  if (!info.ok || !coach)
+    return (
+      <AuthPage
+        testId="cinvite-gate-invalid"
+        actions={
+          <button type="button" className={secondaryCls} onClick={onLeave} data-testid="cinvite-go-back">
+            {f('goBack')}
+          </button>
+        }
+      >
+        <div className="mt-6 flex flex-col gap-4">
+          <span className="grid h-20 w-20 place-items-center rounded-full bg-bad-soft text-bad">
+            <Svg d={I.info} size={36} />
+          </span>
+          <Title title={c('inviteBad')} sub={c('inviteBadSub')} />
+        </div>
+      </AuthPage>
+    );
+  return (
+    <AuthPage
+      testId="cinvite-gate"
+      actions={
+        <>
+          <button type="button" className={primaryCls} onClick={onAccept} data-testid="cinvite-gate-accept">
+            {c('acceptInvite')}
+          </button>
+          <button type="button" className={secondaryCls} onClick={onLeave} data-testid="cinvite-gate-later">
+            {c('notNow')}
+          </button>
+          <p className="m-0 text-center text-[14px] text-muted">{c('newHere')}</p>
+        </>
+      }
+    >
+      <div className="mt-6 flex flex-col gap-4">
+        <span className="grid h-20 w-20 place-items-center rounded-full bg-lime font-display text-[34px] text-lime-ink" aria-hidden="true">
+          {coach.name.charAt(0).toUpperCase()}
+        </span>
+        <Title eyebrow={c('inviteFromCoach')} title={c('trainWith', { coach: coach.name })} sub={[coach.club, coach.city].filter(Boolean).join(' · ') || undefined} />
+        {coach.certifications && <p className="m-0 text-[16px]">{coach.certifications}</p>}
+      </div>
+    </AuthPage>
+  );
 }

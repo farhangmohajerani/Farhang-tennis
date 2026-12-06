@@ -70,7 +70,9 @@ create index if not exists family_invite_attempts_idx on public.family_invite_at
 create table if not exists public.family_events (
   id bigint generated always as identity primary key,
   family_id uuid not null references public.families (id),
-  kind text not null check (kind in ('parent_joined', 'parent_removed', 'parent_left', 'child_added', 'child_removed', 'admin_changed')),
+  kind text not null check (kind in ('parent_joined', 'parent_removed', 'parent_left', 'child_added', 'child_removed', 'admin_changed',
+    -- written by supabase/coaching.sql
+    'coach_accepted', 'coach_countered', 'coach_declined', 'coach_ended', 'session_logged')),
   actor uuid,
   subject_user uuid,
   subject_player text,

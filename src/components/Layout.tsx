@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useStore } from '../lib/store';
-import { href } from '../lib/router';
+import { href, navigate } from '../lib/router';
 import { ROLES, type Role } from '../types';
 import { roleKey, type DictKey } from '../lib/i18n';
 import { activePlayer } from '../lib/reducer';
@@ -11,10 +11,12 @@ import { getPairing } from '../lib/pairing';
 import { currentBuild, reloadTo, useNewVersion } from '../lib/update';
 import { getTeam } from '../lib/team';
 import { getSocial } from '../lib/social';
-import { CoachesModal, useIncomingCount, useMe } from './Social';
+import { useIncomingCount, useMe } from './Social';
 import { SettingsModal } from './Settings';
 import { LiveAlert } from './Onboarding';
 import { FamilyBell } from '../pages/Family';
+import { useCoachRequestCount } from '../pages/Coaches';
+import { coachText } from '../lib/coachText';
 import { familyText } from '../lib/familyText';
 
 /** familyKey: the label a signed-in family sees (their home, their plan). */
@@ -59,7 +61,6 @@ export function Layout({ route, children }: { route: string; children: ReactNode
   const [playersOpen, setPlayersOpen] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
   const [coachOpen, setCoachOpen] = useState(false);
-  const [coachesOpen, setCoachesOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [changingPw, setChangingPw] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -193,11 +194,12 @@ export function Layout({ route, children }: { route: string; children: ReactNode
                 {countBadge}
               </button>
             )}
+            {canManage && social && social.me.kind === 'coach' && <CoachRequestsButton label={coachText(lang)('requests')} />}
             {isFamily && (
               <button
                 type="button"
                 className="inline-flex h-8 items-center gap-1 rounded-full bg-accent px-3 text-[13px] font-semibold text-accent-ink hover:brightness-110"
-                onClick={() => setCoachesOpen(true)}
+                onClick={() => navigate('coaches')}
                 data-testid="open-coaches"
               >
                 <span aria-hidden="true">🎾</span>
@@ -241,7 +243,6 @@ export function Layout({ route, children }: { route: string; children: ReactNode
       {playersOpen && <PlayersModal open={playersOpen} onClose={() => setPlayersOpen(false)} />}
       {connectOpen && <ConnectParentModal onClose={() => setConnectOpen(false)} />}
       {coachOpen && <ConnectCoachModal onClose={() => setCoachOpen(false)} />}
-      {coachesOpen && <CoachesModal onClose={() => setCoachesOpen(false)} />}
       {deleting && <DeleteAccountModal onClose={() => setDeleting(false)} />}
       {changingPw && <ChangePasswordModal onClose={() => setChangingPw(false)} />}
       {settingsOpen && (
@@ -442,5 +443,26 @@ function DeleteAccountModal({ onClose }: { onClose: () => void }) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Coach: requests from families and players, with how many wait for an answer. */
+function CoachRequestsButton({ label }: { label: string }) {
+  const n = useCoachRequestCount();
+  return (
+    <button
+      type="button"
+      className="inline-flex h-8 items-center gap-1 rounded-full bg-accent px-3 text-[13px] font-semibold text-accent-ink hover:brightness-110"
+      onClick={() => navigate('coaching')}
+      data-testid="open-coaching"
+    >
+      <span aria-hidden="true">📥</span>
+      {label}
+      {n > 0 && (
+        <span className="num ms-1 inline-flex min-w-5 items-center justify-center rounded-full bg-bad px-1.5 text-[11px] font-bold text-white" data-testid="coaching-count">
+          {n}
+        </span>
+      )}
+    </button>
   );
 }

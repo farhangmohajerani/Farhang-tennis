@@ -27,11 +27,14 @@ import {
   type SignupKind,
   type Social,
   type FamilyInfo,
+  type CoachProfile,
+  type CoachingOverview,
+  type CoachInviteInfo,
   type FamilyResult,
   type FamilyEventKind,
   type InviteInfo,
 } from './lib/social';
-import { InviteGate, PENDING_JOIN, inviteTokenFromHash } from './components/Invite';
+import { CoachInviteGate, InviteGate, PENDING_CINVITE, PENDING_JOIN, coachInviteTokenFromHash, inviteTokenFromHash } from './components/Invite';
 import { PrivacyNoticeOverlay } from './components/PrivacyNotice';
 import { AuthPage, KindPicker, LegalLine, NameFields, SignIn, Title, cleanName, namesOk, primaryCls, secondaryCls } from './components/Auth';
 import { T, fa } from './lib/authText';
@@ -513,6 +516,43 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
       }));
     },
     markFamilySeen: () => rpc('family_mark_seen'),
+    async coachSearch(q) {
+      const rows = (await db.rpc<{ username: string; display_name: string; verified: boolean; club: string | null; city: string | null; certifications: string | null }[]>('coach_search', { p_query: q })) ?? [];
+      return rows.map((h) => ({ username: h.username, displayName: h.display_name, verified: !!h.verified, club: h.club, city: h.city, certifications: h.certifications }));
+    },
+    coachProfile: (u) => db.rpc<CoachProfile | null>('coach_profile', { p_username: u }),
+    coaching: () => db.rpc<CoachingOverview | null>('coaching_overview'),
+    requestCoach: (u, players, sessions, minutes, start, note) =>
+      db.rpc('coaching_request', { p_username: u, p_players: players, p_sessions: sessions, p_minutes: minutes, p_start: start, p_note: note || null }),
+    moreSessions: (plan, sessions, minutes, note) => db.rpc('coaching_more', { p_plan: plan, p_sessions: sessions, p_minutes: minutes, p_note: note || null }),
+    cancelRequest: (id) => rpc('coaching_cancel', { p_id: id }),
+    // Accepting gives the coach access to the player (or the family's access to the plan): fetch the data again.
+    async answerRequest(id, action, counter, note) {
+      const r = await db.rpc<Result & { planId?: string }>('coaching_answer', {
+        p_id: id,
+        p_action: action,
+        p_sessions: counter?.sessions ?? null,
+        p_minutes: counter?.minutes ?? null,
+        p_start: counter?.start ?? null,
+        p_note: note || null,
+      });
+      if (r?.ok && action === 'accept') void db.poll();
+      return r;
+    },
+    logSession: (plan, date, status, note) => db.rpc('coaching_log_session', { p_plan: plan, p_date: date, p_status: status, p_note: note || null }),
+    setGoal: (plan, areas, target, note) => rpc('coaching_set_goal', { p_plan: plan, p_areas: areas, p_target: target || null, p_note: note || null }),
+    async endPlan(plan) {
+      const r = await rpc('coaching_end', { p_plan: plan });
+      if (r?.ok) void db.poll();
+      return r;
+    },
+    coachNewInvite: () => db.rpc('coach_new_invite'),
+    coachInviteInfo: (token) => db.rpc<CoachInviteInfo>('coach_invite_info', { p_token: token }),
+    async coachInviteAccept(token, players) {
+      const r = await db.rpc<Result & { added?: number; coach?: string }>('coach_invite_accept', { p_token: token, p_players: players });
+      if (r?.ok) void db.poll();
+      return r;
+    },
   };
   setSocial(social);
   const adapter = new ArtifactDbAdapter(db, user, `Online (Supabase) — each coach sees their connected players, each family their own player`);
@@ -622,8 +662,11 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
   // Signed in to accept an invite: open it now.
   const pending = window.localStorage.getItem(PENDING_JOIN);
   if (pending) window.localStorage.removeItem(PENDING_JOIN);
+  const pendingCoach = window.localStorage.getItem(PENDING_CINVITE);
+  if (pendingCoach) window.localStorage.removeItem(PENDING_CINVITE);
   if (joinedFamily) window.location.hash = 'family-joined';
   else if (pending) window.location.hash = 'join-' + pending;
+  else if (pendingCoach && /^[0-9a-f]{64}$/.test(pendingCoach)) window.location.hash = 'cinvite-' + pendingCoach;
   else if (fresh) window.location.hash = 'profile-welcome';
   render(state, adapter);
 }
@@ -687,6 +730,30 @@ const root = createRoot(document.getElementById('root')!);
             history.replaceState(null, '', window.location.pathname + window.location.search);
             root.render(<SignIn auth={auth} onDone={go} />);
           }}
+        />,
+      );
+    } else if (coachInviteTokenFromHash()) {
+      // A coach's invite link opened before signing in: who it's from, then sign in or create an account.
+      const token = coachInviteTokenFromHash()!;
+      const leave = () => {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        root.render(<SignIn auth={auth} onDone={go} />);
+      };
+      root.render(
+        <CoachInviteGate
+          token={token}
+          info={(t) =>
+            fetch(`${cfg.url}/rest/v1/rpc/coach_invite_info`, {
+              method: 'POST',
+              headers: { apikey: cfg.anonKey, Authorization: `Bearer ${cfg.anonKey}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ p_token: t }),
+            }).then((r) => (r.ok ? (r.json() as Promise<CoachInviteInfo>) : { error: 'failed' }))
+          }
+          onAccept={() => {
+            window.localStorage.setItem(PENDING_CINVITE, token);
+            leave();
+          }}
+          onLeave={leave}
         />,
       );
     } else root.render(<SignIn auth={auth} onDone={go} />);

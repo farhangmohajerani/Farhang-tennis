@@ -58,13 +58,13 @@ function useF() {
 }
 
 /* ───────── pieces ───────── */
-const btnPrimary = 'flex min-h-12 w-full items-center justify-center rounded-[14px] bg-accent px-4 text-[17px] font-bold text-accent-ink disabled:opacity-40';
-const btnSecondary = 'flex min-h-12 w-full items-center justify-center rounded-[14px] border-2 border-ink px-4 text-[17px] font-bold text-ink disabled:opacity-40';
-const btnDanger = 'flex min-h-12 w-full items-center justify-center rounded-[14px] bg-bad px-4 text-[17px] font-bold text-white disabled:opacity-40';
-const linkDanger = 'min-h-12 px-3 text-[16px] font-bold text-bad underline underline-offset-[3px]';
-const fieldCls = cx(inputCls, 'h-12 border-2 text-[17px]');
+export const btnPrimary = 'flex min-h-12 w-full items-center justify-center rounded-[14px] bg-accent px-4 text-[17px] font-bold text-accent-ink disabled:opacity-40';
+export const btnSecondary = 'flex min-h-12 w-full items-center justify-center rounded-[14px] border-2 border-ink px-4 text-[17px] font-bold text-ink disabled:opacity-40';
+export const btnDanger = 'flex min-h-12 w-full items-center justify-center rounded-[14px] bg-bad px-4 text-[17px] font-bold text-white disabled:opacity-40';
+export const linkDanger = 'min-h-12 px-3 text-[16px] font-bold text-bad underline underline-offset-[3px]';
+export const fieldCls = cx(inputCls, 'h-12 border-2 text-[17px]');
 
-function Back({ to }: { to: string }) {
+export function Back({ to }: { to: string }) {
   const { lang } = useStore();
   return (
     <button
@@ -81,7 +81,7 @@ function Back({ to }: { to: string }) {
   );
 }
 
-function Head({ eyebrow, title, sub }: { eyebrow?: string; title: string; sub?: ReactNode }) {
+export function Head({ eyebrow, title, sub }: { eyebrow?: string; title: string; sub?: ReactNode }) {
   return (
     <div className="pb-2 pt-3">
       {eyebrow && <p className="mb-2 text-[15px] font-bold text-muted">{eyebrow}</p>}
@@ -91,7 +91,7 @@ function Head({ eyebrow, title, sub }: { eyebrow?: string; title: string; sub?: 
   );
 }
 
-function Avatar({ name, child }: { name: string; child?: boolean }) {
+export function Avatar({ name, child }: { name: string; child?: boolean }) {
   return (
     <span
       aria-hidden="true"
@@ -102,7 +102,7 @@ function Avatar({ name, child }: { name: string; child?: boolean }) {
   );
 }
 
-function Row({ name, sub, child, onClick, testId, aside }: { name: string; sub?: string; child?: boolean; onClick?: () => void; testId: string; aside?: ReactNode }) {
+export function Row({ name, sub, child, onClick, testId, aside }: { name: string; sub?: string; child?: boolean; onClick?: () => void; testId: string; aside?: ReactNode }) {
   const inner = (
     <>
       <Avatar name={name} child={child} />
@@ -134,7 +134,7 @@ function Row({ name, sub, child, onClick, testId, aside }: { name: string; sub?:
   );
 }
 
-function Alert({ text }: { text: string }) {
+export function Alert({ text }: { text: string }) {
   return (
     <p role="alert" className="mt-4 rounded-xl border-s-4 border-bad bg-bad-soft px-3.5 py-3 text-[15px] font-bold text-bad" data-testid="family-error">
       {text}
@@ -142,7 +142,7 @@ function Alert({ text }: { text: string }) {
   );
 }
 
-function Page({ children, testId }: { children: ReactNode; testId: string }) {
+export function Page({ children, testId }: { children: ReactNode; testId: string }) {
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col pb-6" data-testid={testId}>
       {children}

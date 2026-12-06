@@ -6,6 +6,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../lib/store';
 import { formatDate, type DictKey } from '../lib/i18n';
+import { coachText } from '../lib/coachText';
+import { navigate } from '../lib/router';
 import {
   connectionsSnapshot,
   getSocial,
@@ -519,16 +521,23 @@ export function IncomingRequestsCard() {
 
 /** Family dashboard: no coach yet → find one here. */
 export function FindCoachCard() {
-  const { t } = useStore();
+  const { t, lang } = useStore();
   const conns = useConnections();
   const social = getSocial();
   if (!social || social.me.kind !== 'family' || conns === null || conns.some((c) => c.status === 'accepted')) return null;
   return (
     <Card className="mb-5 p-5" data-testid="find-coach-card">
       <SectionTitle>{t('findCoachTitle')}</SectionTitle>
-      <p className="-mt-1 mb-2 text-[13px] text-muted">{t('findCoachHelp')}</p>
+      <p className="-mt-1 mb-3 text-[13px] text-muted">{coachText(lang)('findSub')}</p>
       <RequestsList only="out" />
-      <PeopleSearch />
+      <button
+        type="button"
+        className="inline-flex min-h-11 items-center rounded-full bg-accent px-5 text-[15px] font-bold text-accent-ink hover:brightness-110"
+        onClick={() => navigate('coaches-find')}
+        data-testid="find-coach-open"
+      >
+        {coachText(lang)('findCoach')}
+      </button>
     </Card>
   );
 }
