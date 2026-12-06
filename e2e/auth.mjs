@@ -26,7 +26,8 @@ const step = async (name, fn) => {
   console.log('  ✓ ' + name);
 };
 async function person(viewport = { width: 390, height: 844 }) {
-  const ctx = await browser.newContext({ viewport });
+  // Screenshots for people are sharp (2×); plain test runs stay at 1×.
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: SHOTS ? 2 : 1 });
   await ctx.route(/fonts\./, (r) => r.abort());
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -34,7 +35,11 @@ async function person(viewport = { width: 390, height: 844 }) {
   return page;
 }
 const shot = async (page, name) => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+  if (!SHOTS) return;
+  // A full-page picture: the sticky top bar and the fixed bottom bar stay at the top and the end.
+  const style = await page.addStyleTag({ content: 'header, nav[aria-label="Main mobile"] { position: static !important; }' });
+  await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+  await style.evaluate((el) => el.remove());
 };
 const noOverflow = async (page, where) => {
   const w = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
