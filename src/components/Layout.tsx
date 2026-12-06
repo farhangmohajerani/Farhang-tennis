@@ -27,6 +27,25 @@ export const NAV: { name: string; key: DictKey; roles: Role[]; familyKey?: DictK
   { name: 'admin', key: 'nav_admin', roles: ['admin'] },
 ];
 
+/** Bottom-bar icons (24-unit strokes, as in the design). */
+function NavIcon({ name }: { name: string }) {
+  const d: Record<string, ReactNode> = {
+    dashboard: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
+    library: <><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 21a2 2 0 0 1 2-2h13v2H6" /></>,
+    planner: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
+    session: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6" /></>,
+    parent: <><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r="1" /><circle cx="4" cy="12" r="1" /><circle cx="4" cy="18" r="1" /></>,
+    matches: <><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6c3.5 3.5 3.5 9.3 0 12.8M18.4 5.6c-3.5 3.5-3.5 9.3 0 12.8" /></>,
+    progress: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+    admin: <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" />,
+  };
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {d[name] ?? <circle cx="12" cy="12" r="8" />}
+    </svg>
+  );
+}
+
 export function Layout({ route, children }: { route: string; children: ReactNode }) {
   const { state, dispatch, t, lang, adapter, saveStatus, saveError } = useStore();
   const role = state.settings.role;
@@ -117,7 +136,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
               <li key={n.name}>
                 <a
                   href={href(n.name)}
-                  className={cx('block rounded-full px-3.5 py-1.5 text-sm font-semibold', activeName === n.name ? 'bg-accent text-accent-ink' : 'text-band-muted hover:text-band-ink')}
+                  className={cx('block rounded-full px-3.5 py-1.5 text-sm font-semibold', activeName === n.name ? 'bg-lime text-lime-ink' : 'text-band-muted hover:text-band-ink')}
                   aria-current={activeName === n.name ? 'page' : undefined}
                 >
                   {label(n)}
@@ -275,23 +294,33 @@ export function Layout({ route, children }: { route: string; children: ReactNode
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)', paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}
         aria-label="Main mobile"
       >
-        <ul className="flex">
-          {mobileItems.map((n) => (
-            <li key={n.name} className="min-w-0 flex-1">
-              <a
-                href={href(n.name)}
-                className={cx('flex h-14 flex-col items-center justify-center px-0.5 text-center text-[10.5px] font-semibold leading-tight', activeName === n.name ? 'text-accent' : 'text-muted')}
-                aria-current={activeName === n.name ? 'page' : undefined}
-              >
-                <span className={cx('mb-1 h-1 w-6 rounded-full', activeName === n.name ? 'bg-accent' : 'bg-transparent')} />
-                {label(n)}
-              </a>
-            </li>
-          ))}
+        <ul className="flex px-1 pt-1 pb-1.5">
+          {mobileItems.map((n) => {
+            const on = activeName === n.name;
+            return (
+              <li key={n.name} className="min-w-0 flex-1">
+                <a
+                  href={href(n.name)}
+                  className={cx(
+                    'flex min-h-14 flex-col items-center justify-center gap-0.5 px-0.5 text-center font-bold leading-tight',
+                    mobileItems.length > 5 ? 'text-[11px]' : 'text-[13px]',
+                    on ? 'text-ink' : 'text-muted',
+                  )}
+                  aria-current={on ? 'page' : undefined}
+                  data-testid={`tab-nav-${n.name}`}
+                >
+                  <span aria-hidden="true" className={cx('grid h-7 place-items-center rounded-full', mobileItems.length > 5 ? 'w-10' : 'w-12', on ? 'bg-lime text-lime-ink' : 'bg-transparent')}>
+                    <NavIcon name={n.name} />
+                  </span>
+                  <span className="max-w-full truncate">{label(n)}</span>
+                </a>
+              </li>
+            );
+          })}
         </ul>
       </nav>
       {newVersion && (
-        <div className="fixed inset-x-0 z-40 flex justify-center px-4" style={{ bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))' }}>
+        <div className="fixed inset-x-0 z-40 flex justify-center px-4" style={{ bottom: 'calc(78px + env(safe-area-inset-bottom, 0px))' }}>
           <button
             type="button"
             onClick={() => reloadTo(newVersion)}

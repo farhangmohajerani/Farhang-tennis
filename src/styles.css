@@ -1,80 +1,89 @@
-/* Layout concept: a club scoreboard — navy band header, white court surfaces divided by hairline
-   "court lines", muted cyan for interactive accents, tabular numerals for every count. */
+/* 21GRAM design: warm court-white background, navy ink and buttons, a ball-lime highlight for what is
+   active, Bricolage Grotesque headings over Atkinson Hyperlegible text, tabular numerals for every count. */
 @import "tailwindcss";
 
 :root {
-  --tp-bg: #f4f7fa;
+  --tp-bg: #f6f5f0;
   --tp-surface: #ffffff;
-  --tp-sunken: #eaf0f5;
-  --tp-ink: #0c1f38;
-  --tp-muted: #56677d;
-  --tp-line: #d6dfe8;
-  --tp-band: #0c1f38;
-  --tp-band-ink: #f4f7fa;
-  --tp-band-muted: #9fb4c8;
-  --tp-accent: #2f7f8c;
+  --tp-sunken: #ecebe4;
+  --tp-ink: #0b1b2e;
+  --tp-muted: #475467;
+  --tp-line: #e2e0d8;
+  --tp-band: #0b1b2e;
+  --tp-band-ink: #f6f5f0;
+  --tp-band-muted: #b9c3d0;
+  --tp-accent: #0b1b2e;
   --tp-accent-ink: #ffffff;
-  --tp-accent-soft: #dceef1;
-  --tp-good: #2b7d52;
-  --tp-good-soft: #dff1e6;
-  --tp-warn: #9a6512;
-  --tp-warn-soft: #f8ecd6;
-  --tp-bad: #a93d35;
-  --tp-bad-soft: #f8e1de;
+  --tp-accent-soft: #eef8c4;
+  --tp-good: #067647;
+  --tp-good-soft: #dcfae6;
+  --tp-warn: #b54708;
+  --tp-warn-soft: #fef0c7;
+  --tp-bad: #b42318;
+  --tp-bad-soft: #fee4e2;
   --tp-star: #c79a2c;
   /* Chart steps: the lighter partner of accent / muted, for the second segment of a stacked bar. */
-  --tp-accent-2: #7fb9c2;
-  --tp-muted-2: #9aa8b8;
+  --tp-accent-2: #8c98a9;
+  --tp-muted-2: #98a2b3;
+  --tp-lime: #d9f24b;
+  --tp-lime-ink: #0b1b2e;
+  --tp-link: #1f5bd8;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --tp-bg: #07111e;
-    --tp-surface: #0e1c30;
-    --tp-sunken: #0a1626;
-    --tp-ink: #e6edf5;
-    --tp-muted: #94a6bb;
-    --tp-line: #1f3149;
-    --tp-band: #040b15;
-    --tp-band-ink: #e6edf5;
-    --tp-band-muted: #8ea4ba;
-    --tp-accent: #7cc3ce;
-    --tp-accent-ink: #062027;
-    --tp-accent-soft: #123139;
-    --tp-good: #6cc795;
-    --tp-good-soft: #10301f;
-    --tp-warn: #e3ac55;
-    --tp-warn-soft: #33260f;
-    --tp-bad: #ec8a80;
-    --tp-bad-soft: #3a1714;
+    --tp-bg: #0b1b2e;
+    --tp-surface: #142a44;
+    --tp-sunken: #0f2238;
+    --tp-ink: #f4f6f8;
+    --tp-muted: #b9c3d0;
+    --tp-line: #22385a;
+    --tp-band: #07111e;
+    --tp-band-ink: #f4f6f8;
+    --tp-band-muted: #8c98a9;
+    --tp-accent: #d9f24b;
+    --tp-accent-ink: #0b1b2e;
+    --tp-accent-soft: #26371f;
+    --tp-good: #47cd89;
+    --tp-good-soft: #0f3322;
+    --tp-warn: #fdb022;
+    --tp-warn-soft: #3a2a0c;
+    --tp-bad: #f97066;
+    --tp-bad-soft: #3d1714;
     --tp-star: #e5bd55;
-    --tp-accent-2: #3f8590;
+    --tp-accent-2: #8fa332;
     --tp-muted-2: #5b6d84;
-    color-scheme: dark;
+      --tp-lime: #d9f24b;
+    --tp-lime-ink: #0b1b2e;
+    --tp-link: #84adff;
+  color-scheme: dark;
   }
 }
 :root[data-theme='dark'] {
-  --tp-bg: #07111e;
-  --tp-surface: #0e1c30;
-  --tp-sunken: #0a1626;
-  --tp-ink: #e6edf5;
-  --tp-muted: #94a6bb;
-  --tp-line: #1f3149;
-  --tp-band: #040b15;
-  --tp-band-ink: #e6edf5;
-  --tp-band-muted: #8ea4ba;
-  --tp-accent: #7cc3ce;
-  --tp-accent-ink: #062027;
-  --tp-accent-soft: #123139;
-  --tp-good: #6cc795;
-  --tp-good-soft: #10301f;
-  --tp-warn: #e3ac55;
-  --tp-warn-soft: #33260f;
-  --tp-bad: #ec8a80;
-  --tp-bad-soft: #3a1714;
+  --tp-bg: #0b1b2e;
+  --tp-surface: #142a44;
+  --tp-sunken: #0f2238;
+  --tp-ink: #f4f6f8;
+  --tp-muted: #b9c3d0;
+  --tp-line: #22385a;
+  --tp-band: #07111e;
+  --tp-band-ink: #f4f6f8;
+  --tp-band-muted: #8c98a9;
+  --tp-accent: #d9f24b;
+  --tp-accent-ink: #0b1b2e;
+  --tp-accent-soft: #26371f;
+  --tp-good: #47cd89;
+  --tp-good-soft: #0f3322;
+  --tp-warn: #fdb022;
+  --tp-warn-soft: #3a2a0c;
+  --tp-bad: #f97066;
+  --tp-bad-soft: #3d1714;
   --tp-star: #e5bd55;
-  --tp-accent-2: #3f8590;
+  --tp-accent-2: #8fa332;
   --tp-muted-2: #5b6d84;
+  --tp-lime: #d9f24b;
+  --tp-lime-ink: #0b1b2e;
+  --tp-link: #84adff;
   color-scheme: dark;
 }
 
@@ -100,8 +109,11 @@
   --color-star: var(--tp-star);
   --color-accent-2: var(--tp-accent-2);
   --color-muted-2: var(--tp-muted-2);
-  --font-display: 'Instrument Serif', 'Vazirmatn', Georgia, 'Times New Roman', serif;
-  --font-body: 'Manrope', 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-lime: var(--tp-lime);
+  --color-lime-ink: var(--tp-lime-ink);
+  --color-link: var(--tp-link);
+  --font-display: 'Bricolage Grotesque', 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: 'Atkinson Hyperlegible', 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
@@ -119,6 +131,15 @@ body {
 }
 [dir='rtl'] body {
   font-family: 'Vazirmatn', var(--font-body);
+}
+/* Bricolage headings are heavy and tight; an explicit font-weight class still wins. */
+:where(.font-display) {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--tp-link);
+  outline-offset: 2px;
 }
 [dir='rtl'] .font-display {
   font-family: 'Vazirmatn', var(--font-display);
@@ -210,7 +231,7 @@ textarea {
 }
 /* Unsaved-changes bar: pinned above the mobile tab bar / bottom edge so it is never hidden by the header. */
 .savebar {
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 68px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
   margin-left: max(12px, env(safe-area-inset-left, 0px));
   margin-right: max(12px, env(safe-area-inset-right, 0px));
 }

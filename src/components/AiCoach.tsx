@@ -132,7 +132,7 @@ export function AiCoach({ m, live }: { m: Match; live?: boolean }) {
                     type="button"
                     disabled={busy || !charted}
                     onClick={() => void run()}
-                    className="rounded-full bg-[#d9f24a] px-4 py-1.5 text-[13.5px] font-bold text-[#0c1f38] transition active:scale-[0.98] disabled:opacity-60"
+                    className="rounded-full bg-lime px-4 py-1.5 text-[13.5px] font-bold text-lime-ink transition active:scale-[0.98] disabled:opacity-60"
                     data-testid="ai-ask"
                   >
                     {ins ? t('aiAgain') : t('aiAsk')}
