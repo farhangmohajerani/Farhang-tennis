@@ -10,7 +10,7 @@
   --tp-muted: #475467;
   --tp-line: #e2e0d8;
   --tp-band: #0b1b2e;
-  --tp-band-ink: #f6f5f0;
+  --tp-band-ink: #f4f6f8;
   --tp-band-muted: #b9c3d0;
   --tp-accent: #0b1b2e;
   --tp-accent-ink: #ffffff;
@@ -28,6 +28,15 @@
   --tp-lime: #d9f24b;
   --tp-lime-ink: #0b1b2e;
   --tp-link: #1f5bd8;
+  /* design canvas extras: field borders, card borders, chips, avatars */
+  --tp-field: #667085;
+  --tp-card-line: #d3d5cc;
+  --tp-chip: #e9eef7;
+  --tp-avatar: #e7e6de;
+  --tp-pending: #fdf0c4;
+  --tp-lime-soft: #eaf7a6;
+  --tp-band-soft: #c9d2de;
+  --tp-court: #24395a;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -56,6 +65,14 @@
       --tp-lime: #d9f24b;
     --tp-lime-ink: #0b1b2e;
     --tp-link: #84adff;
+  --tp-field: #8c98a9;
+  --tp-card-line: #22385a;
+  --tp-chip: #1c3150;
+  --tp-avatar: #142a44;
+  --tp-pending: #3a2a0c;
+  --tp-lime-soft: #26371f;
+  --tp-band-soft: #c9d2de;
+  --tp-court: #24395a;
   color-scheme: dark;
   }
 }
@@ -84,6 +101,14 @@
   --tp-lime: #d9f24b;
   --tp-lime-ink: #0b1b2e;
   --tp-link: #84adff;
+  --tp-field: #8c98a9;
+  --tp-card-line: #22385a;
+  --tp-chip: #1c3150;
+  --tp-avatar: #142a44;
+  --tp-pending: #3a2a0c;
+  --tp-lime-soft: #26371f;
+  --tp-band-soft: #c9d2de;
+  --tp-court: #24395a;
   color-scheme: dark;
 }
 
@@ -297,4 +322,182 @@ body::before {
 /* Typed text follows its own language (English notes keep their punctuation at the end). */
 [dir='rtl'] :is(textarea, input:not([type]), input[type='text'], input[type='search']) {
   unicode-bidi: plaintext;
+}
+
+/* ───────── Design kit: screens ported from the 21GRAM design canvas (src/screens) ─────────
+   Inside .dk the browser defaults the designs were drawn with come back (content-box, inline svg),
+   so the inline styles copied from each design screen lay out exactly as they do there. */
+.dk {
+  font-family: 'Atkinson Hyperlegible', 'Vazirmatn', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: normal;
+  background: var(--tp-bg);
+  color: var(--tp-ink);
+}
+[dir='rtl'] .dk, .dk[dir='rtl'] {
+  font-family: 'Vazirmatn', 'Atkinson Hyperlegible', system-ui, sans-serif;
+}
+.dk *, .dk *::before, .dk *::after {
+  box-sizing: content-box;
+}
+.dk svg {
+  display: inline;
+  vertical-align: baseline;
+}
+.dk a {
+  color: var(--tp-ink);
+  text-decoration: underline;
+}
+.dk a:hover {
+  color: var(--tp-link);
+}
+.dk button {
+  font-family: inherit;
+}
+/* Headings break where the design's do (the app's other pages balance their lines). */
+.dk :is(h1, h2, h3) {
+  text-wrap: wrap;
+}
+/* As in the browser the designs were drawn in: typed text is not bold inside a bold label. */
+.dk :is(input, textarea, select) {
+  font-weight: 400;
+}
+.dk :is(a, button, input, select, textarea, label):focus-visible {
+  outline: 3px solid var(--tp-link);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.dk input:focus-visible, .dk textarea:focus-visible {
+  border-color: var(--tp-ink) !important;
+  outline: none;
+}
+.dk input::placeholder, .dk textarea::placeholder {
+  color: var(--tp-muted);
+  opacity: 0.8;
+}
+.dk .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.dk [dir='rtl'] .dk-flip, [dir='rtl'] .dk .dk-flip {
+  transform: scaleX(-1);
+}
+/* A choice that fills dark when picked: unit toggles, Right / Left, ATP / WTA, 60 / 90 minutes. */
+.dk .opt input, .dk .chip input, .dk .up input, .dk .pick input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+.dk .opt:has(input:checked), .dk .chip:has(input:checked) {
+  background: var(--tp-accent) !important;
+  border-color: var(--tp-accent) !important;
+  color: var(--tp-accent-ink) !important;
+}
+.dk :is(.opt, .chip, .up, .pick):has(input:focus-visible) {
+  outline: 3px solid var(--tp-link);
+  outline-offset: 2px;
+}
+.dk .opt .tick {
+  display: none;
+}
+.dk .opt:has(input:checked) .tick {
+  display: block;
+}
+.dk .opt.opt-box {
+  flex: 1;
+  min-height: 52px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px solid var(--tp-field);
+  border-radius: 12px;
+  background: var(--tp-surface);
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dk .chip {
+  min-height: 48px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 2px solid var(--tp-field);
+  border-radius: 999px;
+  background: var(--tp-surface);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dk .step {
+  width: 56px;
+  height: 56px;
+  border: 2px solid var(--tp-ink);
+  border-radius: 12px;
+  background: var(--tp-surface);
+  color: var(--tp-ink);
+  font-family: inherit;
+  font-size: 24px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dk .step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* A card that gets a thick ink border when picked (who's joining, add your child). */
+.dk .pick:has(input:checked) {
+  border-color: var(--tp-ink) !important;
+  box-shadow: inset 0 0 0 2px var(--tp-ink);
+}
+.dk .pick .on {
+  display: none;
+}
+.dk .pick:has(input:checked) .on {
+  display: grid;
+}
+.dk .pick:has(input:checked) .off {
+  display: none;
+}
+/* On / off switch (settings). */
+.dk .sw {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 56px;
+  height: 32px;
+  margin: 0;
+  border-radius: 999px;
+  border: 2px solid var(--tp-field);
+  background: var(--tp-surface);
+  position: relative;
+  cursor: pointer;
+}
+.dk .sw::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--tp-field);
+  transition: inset-inline-start 0.15s;
+}
+.dk .sw:checked {
+  background: var(--tp-accent);
+  border-color: var(--tp-accent);
+}
+.dk .sw:checked::after {
+  inset-inline-start: 27px;
+  background: var(--tp-lime);
 }

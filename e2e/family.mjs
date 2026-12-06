@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { serve } from '../scripts/serve.mjs';
 import { startMockSupabase } from './mock-supabase.mjs';
+import { signUpFlow } from './signup.mjs';
 
 const mock = await startMockSupabase(4300, 'owner@example.com');
 const site = await serve(new URL('./.sb-build', import.meta.url).pathname, 4301);
@@ -55,17 +56,7 @@ const go = async (page, hash) => {
 const players = (page) => page.locator('#player-select option').allTextContents();
 
 async function signUp(page, { first, last, email, password = 'password123' }) {
-  await page.getByTestId('start').click();
-  await page.getByTestId('kind-family').click();
-  await page.getByTestId('persona-continue').click();
-  await page.fill('#sb-first', first);
-  await page.fill('#sb-last', last);
-  await page.fill('#sb-email', email);
-  await page.fill('#sb-password', password);
-  await page.getByTestId('account-continue').click();
-  await page.getByTestId('consent-privacy').check();
-  await page.getByTestId('consent-guardian').check();
-  await page.getByTestId('sign-up').click();
+  await signUpFlow(page, { kind: typeof kind === 'string' ? kind : 'family', first, last, email, password });
   await app(page);
 }
 
@@ -83,11 +74,7 @@ await step('settings show "Your family" with one child; the family page lists De
   await a.getByTestId('family-page').waitFor();
   await a.getByTestId('family-children').getByText('Deniz Kaya').waitFor();
   await a.getByTestId('family-parent-you').getByText('Parent · Admin').waitFor();
-  // The account carries Deniz's name: Aylin is asked for her own (for invites and the other parent).
-  await a.getByTestId('your-name').waitFor();
-  await shot(a, '01a-your-name');
-  await a.fill('#parent-name', 'Aylin  Kaya ');
-  await a.getByTestId('your-name-save').click();
+  // The account carries Deniz's name; Aylin's own was asked at sign-up, so she is not asked again.
   await a.getByTestId('family-parent-you').getByText('Aylin Kaya (you)').waitFor();
   assert.equal(await a.getByTestId('your-name').count(), 0);
   assert.equal(mock.profiles.get(AYLIN).details.parentName, 'Aylin Kaya');
@@ -316,8 +303,8 @@ await step('“Sign in to accept”: an existing account signs in and accepts th
   await b.getByTestId('invite-accept').click();
   await b.getByTestId('invite-sign-in').click();
   await b.getByTestId('auth-signin').waitFor();
-  await b.fill('#sb-email', 'aylin@example.com');
-  await b.fill('#sb-password', 'password123');
+  await b.getByTestId('email').fill('aylin@example.com');
+  await b.getByTestId('pw').fill('password123');
   await b.getByTestId('sign-in').click();
   await b.getByTestId('join-landing').waitFor();
   await b.getByTestId('invite-accept').click();
@@ -331,8 +318,8 @@ await step('Persian: the family page reads right to left and fits a 320px phone'
   const s = await person({ lang: 'fa', viewport: { width: 320, height: 700 } });
   await s.getByTestId('auth-signin').or(s.getByTestId('auth-welcome')).waitFor();
   if (await s.getByTestId('have-account').count()) await s.getByTestId('have-account').click();
-  await s.fill('#sb-email', 'reza@example.com');
-  await s.fill('#sb-password', 'password123');
+  await s.getByTestId('email').fill('reza@example.com');
+  await s.getByTestId('pw').fill('password123');
   await s.getByTestId('sign-in').click();
   await app(s);
   await go(s, 'family');
@@ -354,6 +341,72 @@ await step('nothing was deleted, and no page errors', async () => {
   assert.ok(mock.familyChildren.find((c) => c.player_id === ELA).removed_at);
   assert.ok(mock.docs.has(`academy/data/players/${ELA}`));
   assert.deepEqual(errors, []);
+});
+
+await step('signing up with a family code: the code shows the family, the parent joins it and adds a child', async () => {
+  // Reza is the family's admin by now.
+  const z = await person();
+  if (await z.getByTestId('have-account').count()) await z.getByTestId('have-account').click();
+  await z.getByTestId('email').fill('reza@example.com');
+  await z.getByTestId('pw').fill('password123');
+  await z.getByTestId('sign-in').click();
+  await app(z);
+  await go(z, 'family-invite');
+  await z.getByTestId('invite-make').or(z.getByTestId('invite-code')).first().waitFor();
+  if (await z.getByTestId('invite-make').count()) await z.getByTestId('invite-make').click();
+  await z.getByTestId('invite-code').waitFor();
+  const c = (await z.getByTestId('invite-code').textContent()).trim();
+  await z.context().close();
+  const n = await person();
+  const t = (id) => n.getByTestId(id);
+  await t('start').click();
+  await t('kind-family').click();
+  await t('persona-continue').click();
+  await t('pfirst').fill('Sara');
+  await t('plast').fill('Kaya');
+  await t('parent-about-continue').click();
+  await t('how-connect').click();
+  await t('how-continue').click();
+  await t('family-code').fill(c.toLowerCase());
+  await t('code-found').getByText(/Code found: Deniz Kaya/).waitFor();
+  await t('code-found').getByText('Invite from Reza Kaya').waitFor();
+  await shot(n, '17-code-found');
+  await t('connect-continue').click();
+  await t('auth-family').waitFor();
+  assert.equal(await t('family-child').first().getByText('Connected with a family code').count(), 1);
+  await t('add-another').click();
+  await t('how-connect').click();
+  await t('how-continue').click();
+  await t('how-error').getByText(/one family code/).waitFor();
+  await t('how-create').click();
+  await t('how-continue').click();
+  await t('first-name').fill('Arda');
+  await t('last-name').fill('Kaya');
+  await t('dob-day').fill('2');
+  await t('dob-month').fill('4');
+  await t('dob-year').fill('2015');
+  await t('about-continue').click();
+  await t('game-continue').click();
+  await t('rank-skip').click();
+  await t('family-continue').click();
+  await t('email').fill('sara@example.com');
+  await t('password').fill('password123');
+  await t('consent-guardian').check();
+  await t('account-continue').click();
+  await t('consent-privacy').check();
+  await t('consent-children').check();
+  await t('sign-up').click();
+  await t('welcome').waitFor();
+  const sara = idOf('sara@example.com');
+  const fam = mock.familyParents.find((x) => x.user_id === sara && !x.removed_at);
+  assert.ok(fam, 'Sara is a parent of the family');
+  assert.equal(fam.family_id, mock.familyParents.find((x) => x.user_id === idOf('reza@example.com') && !x.removed_at).family_id);
+  const arda = [...mock.docs.values()].find((d) => d.data?.name === 'Arda Kaya');
+  assert.ok(arda && arda.data.birthDate === '2015-04-02', 'Arda was added with his date of birth');
+  assert.ok(!mock.docs.has(`academy/data/players/${sara}`), 'no player of her own');
+  assert.equal(mock.profiles.get(sara).details.parentName, 'Sara Kaya');
+  assert.deepEqual(errors, []);
+  await n.context().close();
 });
 
 console.log(`\n${passed} family checks passed`);

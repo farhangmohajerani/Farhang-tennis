@@ -76,6 +76,42 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
   const families = new Map(); // id -> {id, created_by, created_at}
   const familyParents = []; // {family_id, user_id, role, joined_at, removed_at, removed_by}
   const familyChildren = []; // {family_id, player_id, added_by, added_at, removed_at, removed_by}
+  const codeLookups = []; // {at, ok}: family codes checked before signing up (supabase/onboarding.sql)
+  // supabase/onboarding.sql, clean_player_extra: {clean} or {error}. null removes an answer.
+  const EXTRA_NUMS = {
+    heightCm: [50, 250, 0], weightKg: [10, 250, 1], utr: [1, 16.5, 2], itfJunior: [1, 9999, 0], itfPro: [1, 9999, 0],
+    te12: [1, 9999, 0], te14: [1, 9999, 0], te16: [1, 9999, 0], motherCm: [100, 230, 0], fatherCm: [100, 230, 0],
+    tourSingles: [1, 9999, 0], tourDoubles: [1, 9999, 0], vo2max: [10, 95, 1],
+  };
+  const cleanPlayerExtra = (p) => {
+    const v = {};
+    for (const [k, x] of Object.entries(p)) {
+      if (x === null) {
+        if (k in EXTRA_NUMS || ['birthDate', 'tour', 'healthConsent'].includes(k)) v[k] = null;
+        continue;
+      }
+      if (k in EXTRA_NUMS) {
+        const [lo, hi, dp] = EXTRA_NUMS[k];
+        if (typeof x !== 'number' || x < lo || x > hi) return { error: `bad_${k}` };
+        v[k] = Math.round(x * 10 ** dp) / 10 ** dp;
+      } else if (k === 'birthDate') {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(x));
+        const d = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+        const age = d && (now() - d.getTime()) / (365.25 * 86400e3);
+        if (!d || d.toISOString().slice(0, 10) !== x || age < 3 || age > 90) return { error: 'bad_birthDate' };
+        v.birthDate = x;
+        v.birthYear = +m[1];
+      } else if (k === 'tour') {
+        if (!['atp', 'wta'].includes(x)) return { error: 'bad_tour' };
+        v.tour = x;
+      } else if (k === 'healthConsent') {
+        if (typeof x !== 'boolean') return { error: 'bad_healthConsent' };
+        v.healthConsent = x;
+      }
+    }
+    if (typeof v.vo2max === 'number' && v.healthConsent !== true) return { error: 'health_consent_required' };
+    return { clean: v };
+  };
   const familyInvites = new Map(); // code -> {code, token, family_id, created_by, created_at, expires_at, used_at, used_by, revoked_at}
   const familyAttempts = []; // {user_id, at}
   const familyEvents = []; // {id, family_id, kind, actor, subject_user, subject_player, subject_name, created_at}
@@ -658,6 +694,41 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       familyLog(u, fam, 'child_added', null, id, `${first} ${last}`);
       return { ok: true, id };
     },
+    // supabase/onboarding.sql: the sign-up answers beyond name, hand and backhand.
+    update_player_details(u, a) {
+      if (!u) return { error: 'not_signed_in' };
+      ensureFamily(u);
+      const own = a.p_player === u.id && profiles.get(u.id)?.kind === 'family';
+      if (!isFamilyOf(u, a.p_player) && !own) return { error: 'not_family' };
+      const d = docs.get(`academy/data/players/${a.p_player}`);
+      if (!d) return { error: 'not_found' };
+      const patch = a.p_patch && typeof a.p_patch === 'object' ? { ...a.p_patch } : null;
+      if (!patch) return { error: 'bad_patch' };
+      if ('vo2max' in patch && !('healthConsent' in patch) && 'healthConsent' in d.data) patch.healthConsent = d.data.healthConsent;
+      const r = cleanPlayerExtra(patch);
+      if (r.error) return r;
+      const next = { ...d.data, ...r.clean };
+      if ('healthConsent' in r.clean && r.clean.healthConsent !== true) delete next.vo2max;
+      putDoc(d.path, next);
+      return { ok: true };
+    },
+    family_code_info(_u, a) {
+      const code = String(a.p_code ?? '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{6}$/.test(code)) return { error: 'invalid' };
+      if (codeLookups.filter((l) => !l.ok && l.at > now() - 600e3).length >= 50) return { error: 'busy' };
+      const inv = familyInvites.get(code);
+      if (!inv || inv.used_at || inv.revoked_at || Date.parse(inv.expires_at) <= now()) {
+        codeLookups.push({ at: now(), ok: false });
+        return { error: inv ? 'expired' : 'invalid' };
+      }
+      codeLookups.push({ at: now(), ok: true });
+      return {
+        ok: true,
+        inviter: parentName(inv.created_by) ?? '',
+        children: familyChildren.filter((c) => c.family_id === inv.family_id && !c.removed_at).map((c) => childName(c.player_id)),
+        expiresAt: inv.expires_at,
+      };
+    },
     family_update_child(u, a) {
       ensureFamily(u);
       if (!u || !isFamilyOf(u, a.p_player)) return { error: 'not_family' };
@@ -845,8 +916,11 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
         if (p.kind === 'family' && own) putDoc(own.path, { ...own.data, name: p.display_name });
       }
       if (a.p_details && typeof a.p_details === 'object') {
-        const allowed = p.kind === 'coach' ? ['club', 'city', 'yearsCoaching', 'certifications', 'bio'] : p.holder === 'parent' ? ['parentName', 'city'] : ['city'];
-        const limits = { club: 80, city: 60, certifications: 120, bio: 300, parentName: 80 };
+        // supabase/onboarding.sql (clean_details): languages, who they coach, a small photo, the tips choice.
+        const allowed = p.kind === 'coach'
+          ? ['club', 'city', 'yearsCoaching', 'certifications', 'bio', 'languages', 'coaches', 'photo', 'tips']
+          : p.holder === 'parent' ? ['parentName', 'city', 'tips'] : ['city', 'tips'];
+        const limits = { club: 80, city: 60, certifications: 200, bio: 300, parentName: 80, languages: 200, coaches: 60 };
         const d = { ...(p.details ?? {}) };
         for (const [k, v] of Object.entries(a.p_details)) {
           if (!allowed.includes(k)) continue;
@@ -854,6 +928,11 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
           if (!val) delete d[k];
           else if (k === 'yearsCoaching') {
             if (['0-2', '3-5', '6-10', '10+'].includes(val)) d[k] = val;
+          } else if (k === 'tips') {
+            if (val === 'yes') d[k] = val;
+            else delete d[k];
+          } else if (k === 'photo') {
+            if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(val) && val.length <= 120000) d[k] = val;
           } else d[k] = val.slice(0, limits[k]);
         }
         p.details = d;
@@ -1270,6 +1349,7 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
     // The invite link's page is shown before signing in (granted to anon in supabase/family.sql).
     if (p === '/rest/v1/rpc/family_invite_info') return send(200, rpc.family_invite_info(null, json));
     if (p === '/rest/v1/rpc/coach_invite_info') return send(200, rpc.coach_invite_info(null, json));
+    if (p === '/rest/v1/rpc/family_code_info') return send(200, rpc.family_code_info(null, json));
     const u = who(req);
     if (!u) return send(401, { message: 'JWT required' });
     if (p === '/auth/v1/user' && req.method === 'GET') return u.service ? send(401, {}) : send(200, { id: u.id, email: u.email });

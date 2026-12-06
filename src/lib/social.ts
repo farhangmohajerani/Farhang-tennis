@@ -22,6 +22,12 @@ export interface ProfileDetails {
   certifications?: string;
   bio?: string;
   parentName?: string;
+  /** Coach: languages they coach in and who they coach (comma-separated), a small photo (data URL). */
+  languages?: string;
+  coaches?: string;
+  photo?: string;
+  /** Tips and news by email: 'yes' when chosen at sign-up or in Settings. */
+  tips?: 'yes';
 }
 export interface MyProfile extends Profile {
   firstName: string;

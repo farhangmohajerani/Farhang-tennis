@@ -36,7 +36,9 @@ import {
 } from './lib/social';
 import { CoachInviteGate, InviteGate, PENDING_CINVITE, PENDING_JOIN, coachInviteTokenFromHash, inviteTokenFromHash } from './components/Invite';
 import { PrivacyNoticeOverlay } from './components/PrivacyNotice';
-import { AuthPage, KindPicker, LegalLine, NameFields, SignIn, Title, cleanName, namesOk, primaryCls, secondaryCls } from './components/Auth';
+import { Signup, type StartScreen } from './screens/Signup';
+import { applySignupDraft, clearDraft, loadDraft } from './lib/signupDraft';
+import { AuthPage, KindPicker, LegalLine, NameFields, Title, cleanName, namesOk, primaryCls, secondaryCls } from './components/Auth';
 import { T, fa } from './lib/authText';
 import { disablePush, registerWorker, setPushKeySource, setPushUser, syncPush } from './lib/push';
 
@@ -265,6 +267,7 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
   // A new account goes to its profile first (the questions sign-up no longer asks).
   let fresh = false;
   let joinedFamily = false;
+  let signupDone = false;
   if (!user.profile) {
     // Everyone has a profile (supabase/social-3.sql). The admin's account works as a coach.
     const fixedKind = user.role ? 'coach' : null;
@@ -310,6 +313,15 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
       return;
     }
     fresh = true;
+    // The answers given on the sign-up screens (date of birth, height, rankings, more children…).
+    const draft = loadDraft();
+    if (draft && draft.kind === kind && draft.email && draft.email === user.email.trim().toLowerCase()) {
+      const failed = await applySignupDraft(draft, (await user.id()) ?? '', (name, args) => db.rpc(name, args)).catch(() => ['failed']);
+      if (failed.length) console.warn('sign-up answers not saved', failed);
+      user = await supabaseUser(db, auth);
+      signupDone = true;
+    }
+    clearDraft();
   }
   const profile: MyProfile = user.profile!;
   if (profile.blocked) {
@@ -664,9 +676,11 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
   if (pending) window.localStorage.removeItem(PENDING_JOIN);
   const pendingCoach = window.localStorage.getItem(PENDING_CINVITE);
   if (pendingCoach) window.localStorage.removeItem(PENDING_CINVITE);
-  if (joinedFamily) window.location.hash = 'family-joined';
-  else if (pending) window.location.hash = 'join-' + pending;
+  // An invite link opened before signing up goes first; then "You're all set" after the sign-up screens.
+  if (pending) window.location.hash = 'join-' + pending;
   else if (pendingCoach && /^[0-9a-f]{64}$/.test(pendingCoach)) window.location.hash = 'cinvite-' + pendingCoach;
+  else if (signupDone) window.location.hash = user.profile?.kind === 'coach' ? 'coach-setup' : 'welcome';
+  else if (joinedFamily) window.location.hash = 'family-joined';
   else if (fresh) window.location.hash = 'profile-welcome';
   render(state, adapter);
 }
@@ -685,6 +699,14 @@ const root = createRoot(document.getElementById('root')!);
   const cfg = supabaseConfig();
   if (cfg) {
     const auth = new SupabaseAuth(cfg);
+    // The family code is checked before the account exists (supabase/onboarding.sql, family_code_info).
+    const codeInfo = (code: string) =>
+      fetch(`${cfg.url}/rest/v1/rpc/family_code_info`, {
+        method: 'POST',
+        headers: { apikey: cfg.anonKey, Authorization: `Bearer ${cfg.anonKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_code: code }),
+      }).then((r) => (r.ok ? r.json() : { error: 'failed' }));
+    const SignIn = (p: { auth: SupabaseAuth; onDone: () => void; screen?: StartScreen; notice?: string }) => <Signup {...p} codeInfo={codeInfo} />;
     const h = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const linkType = h.get('type');
     const linkError = h.get('error_code') || h.get('error');
@@ -705,7 +727,7 @@ const root = createRoot(document.getElementById('root')!);
     if (deleted) root.render(<SignIn auth={auth} onDone={go} notice={T.deleted} />);
     else if (linkError) root.render(<SignIn auth={auth} onDone={go} notice={T.expired} />);
     else if (fromLink && linkType === 'recovery') root.render(<SignIn auth={auth} onDone={go} screen="recovery" />);
-    else if (fromLink && (linkType === 'signup' || linkType === 'invite' || linkType === 'email_change')) root.render(<SignIn auth={auth} onDone={go} screen="welcome" />);
+    else if (fromLink && (linkType === 'signup' || linkType === 'invite' || linkType === 'email_change')) go();
     else if (await auth.refresh()) go();
     else if (inviteTokenFromHash()) {
       // An invite link opened before signing in: who invited them, then their own account.

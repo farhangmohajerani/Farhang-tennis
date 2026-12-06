@@ -14,10 +14,14 @@ import { MatchSetup } from './pages/MatchSetup';
 import { TournamentDetail } from './pages/TournamentDetail';
 import { ProfilePage } from './pages/Profile';
 import { FamilyPage, JoinPage } from './pages/Family';
+import { AllSet, CoachSetup } from './screens/Welcome';
 import { CoachesPage, CoachingPage, CoachInvitePage } from './pages/Coaches';
 
 export function App() {
   const { name, param } = useRoute();
+  // Right after sign-up: full screens, without the app's bars.
+  if (name === 'welcome') return <AllSet />;
+  if (name === 'coach-setup') return <CoachSetup step={param} key={param} />;
   let page;
   switch (name) {
     case 'library':

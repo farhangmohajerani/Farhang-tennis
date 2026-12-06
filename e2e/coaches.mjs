@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { serve } from '../scripts/serve.mjs';
 import { startMockSupabase } from './mock-supabase.mjs';
+import { signUpFlow } from './signup.mjs';
 
 const mock = await startMockSupabase(4300, 'owner@example.com');
 const site = await serve(new URL('./.sb-build', import.meta.url).pathname, 4301);
@@ -54,25 +55,14 @@ const go = (page, hash) => page.evaluate((h) => (window.location.hash = h), hash
 const players = (page) => page.locator('#player-select option').allTextContents();
 
 async function signUp(page, { kind = 'family', first, last, email, password = 'password123' }) {
-  await page.getByTestId('start').click();
-  await page.getByTestId(`kind-${kind}`).click();
-  await page.getByTestId('persona-continue').click();
-  await page.fill('#sb-first', first);
-  await page.fill('#sb-last', last);
-  await page.fill('#sb-email', email);
-  await page.fill('#sb-password', password);
-  await page.getByTestId('account-continue').click();
-  await page.getByTestId('consent-privacy').check();
-  if (kind === 'family') await page.getByTestId('consent-guardian').check();
-  if (kind === 'player') await page.getByTestId('consent-age').check();
-  await page.getByTestId('sign-up').click();
+  await signUpFlow(page, { kind: typeof kind === 'string' ? kind : 'family', first, last, email, password });
   await app(page);
 }
 
 async function signIn(page, email) {
   await page.getByTestId('have-account').click();
-  await page.fill('#sb-email', email);
-  await page.fill('#sb-password', 'password123');
+  await page.getByTestId('email').fill(email);
+  await page.getByTestId('pw').fill('password123');
   await page.getByTestId('sign-in').click();
 }
 
