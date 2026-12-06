@@ -14,6 +14,8 @@ import { getSocial } from '../lib/social';
 import { CoachesModal, useIncomingCount, useMe } from './Social';
 import { SettingsModal } from './Settings';
 import { LiveAlert } from './Onboarding';
+import { FamilyBell } from '../pages/Family';
+import { familyText } from '../lib/familyText';
 
 /** familyKey: the label a signed-in family sees (their home, their plan). */
 export const NAV: { name: string; key: DictKey; roles: Role[]; familyKey?: DictKey }[] = [
@@ -117,6 +119,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
             >
               {lang === 'en' ? 'فا' : 'EN'}
             </button>
+            {isFamily && me && me.holder !== 'player' && <FamilyBell label={familyText(lang)('notifications')} />}
             {social && me && (
               <button
                 type="button"

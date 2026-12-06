@@ -13,7 +13,7 @@ import { Button, Card, cx, Empty, inputCls, PageHeader } from '../components/ui'
 import { useMe, useSocialError } from '../components/Social';
 
 /** One question with a few answers as buttons (nothing chosen until the person taps one). */
-function Choice<T extends string>({ label, value, options, onPick, testId }: { label: string; value: T | null | undefined; options: { v: T; label: string }[]; onPick: (v: T) => void; testId: string }) {
+export function Choice<T extends string>({ label, value, options, onPick, testId }: { label: string; value: T | null | undefined; options: { v: T; label: string }[]; onPick: (v: T) => void; testId: string }) {
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 text-[14px] font-semibold">{label}</legend>

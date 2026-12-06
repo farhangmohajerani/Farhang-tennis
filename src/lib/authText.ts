@@ -64,6 +64,7 @@ export const T = fa
       cAge: '۱۶ سال یا بیشتر دارم', cAgeNote: 'بازیکنان کوچک‌تر با حساب پدر یا مادرشان می‌پیوندند.',
       cDelete: 'هر وقت بخواهید می‌توانید حساب و اطلاعاتتان را در تنظیمات حذف کنید.', agreeCreate: 'موافقم، حساب را بساز',
       doneTitle: 'همه‌چیز آماده است', goHome: 'رفتن به خانه', stepOf: 'مرحلهٔ {n} از ۳',
+      inviteGone: 'دعوت‌نامه دیگر کار نمی‌کند (استفاده شده یا منقضی شده). نوع حساب را انتخاب کنید یا از کسی که دعوتتان کرده دعوت‌نامهٔ تازه بخواهید.',
     }
   : {
       title: '21GRAM Tennis', sub: 'Training, matches and progress — for players, families and coaches', email: 'Email', pass: 'Password (8+ characters)',
@@ -120,6 +121,7 @@ export const T = fa
       cAge: 'I’m 16 or older', cAgeNote: 'Younger players join through a parent’s account.',
       cDelete: 'You can delete your account and its data any time in Settings.', agreeCreate: 'Agree and create account',
       doneTitle: 'You’re all set', goHome: 'Go to home', stepOf: 'Step {n} of 3',
+      inviteGone: 'That invite doesn’t work anymore (it was used or it expired). Choose who you are, or ask the person who invited you for a new one.',
     };
 
 export function friendly(raw: string): string {

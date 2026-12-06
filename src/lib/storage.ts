@@ -127,6 +127,8 @@ export interface SignupProfile {
   kind: 'coach' | 'family' | 'player';
   /** The privacy notice version accepted at sign-up. */
   consent?: string;
+  /** A family invite (code or link token) to accept once the account exists. */
+  invite?: string;
 }
 
 export class SupabaseAuth {
@@ -181,7 +183,7 @@ export class SupabaseAuth {
       data: {
         account_type: accountType,
         ...(profile
-          ? { first_name: profile.firstName, last_name: profile.lastName, signup_kind: profile.kind, consent_version: profile.consent ?? null }
+          ? { first_name: profile.firstName, last_name: profile.lastName, signup_kind: profile.kind, consent_version: profile.consent ?? null, ...(profile.invite ? { invite_key: profile.invite } : {}) }
           : {}),
       },
     });
@@ -205,7 +207,7 @@ export class SupabaseAuth {
   }
 
   /** What was typed at sign-up, if anything. */
-  signupProfile(): { kind: 'coach' | 'family' | 'player' | null; firstName: string; lastName: string; consent?: string } {
+  signupProfile(): { kind: 'coach' | 'family' | 'player' | null; firstName: string; lastName: string; consent?: string; invite?: string } {
     const m = this.metadata() ?? {};
     const k = m.signup_kind;
     const t = this.accountType();
@@ -214,6 +216,7 @@ export class SupabaseAuth {
       firstName: typeof m.first_name === 'string' ? m.first_name : '',
       lastName: typeof m.last_name === 'string' ? m.last_name : '',
       consent: typeof m.consent_version === 'string' ? m.consent_version : undefined,
+      invite: typeof m.invite_key === 'string' ? m.invite_key : undefined,
     };
   }
 

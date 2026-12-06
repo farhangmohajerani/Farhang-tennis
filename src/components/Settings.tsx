@@ -11,6 +11,8 @@ import { disablePush, enablePush, isIOS, pushState, type PushState } from '../li
 import { Badge, Button, cx, Modal, Switch } from './ui';
 import { useMe, useSocialError, VerifiedBadge } from './Social';
 import { PrivacyNoticeBody } from './PrivacyNotice';
+import { useFamilySummary } from '../pages/Family';
+import { familyText } from '../lib/familyText';
 
 /** This device's notification state; null while it is being checked. */
 export function usePushState(): [PushState | null, (s: PushState) => void] {
@@ -125,6 +127,8 @@ export function SettingsModal({ onClose, onChangePassword, onDelete }: { onClose
   const [view, setView] = useState<'main' | 'privacy'>('main');
   const [busy, setBusy] = useState('');
   const own = state.players.find((p) => p.id === adapter.myId);
+  const fam = useFamilySummary();
+  const f = familyText(state.settings.lang);
   if (!social || !me) return null;
   const family = me.kind === 'family';
   const self = me.holder === 'player';
@@ -186,6 +190,37 @@ export function SettingsModal({ onClose, onChangePassword, onDelete }: { onClose
             <span className="mt-0.5 block text-[13px] font-semibold text-accent">{t('editProfile')} ›</span>
           </span>
         </button>
+
+        {family && !self && fam && (
+          <Group title={f('family')} testId="settings-family">
+            <button type="button" className={rowBtn} onClick={() => { onClose(); navigate('family'); }} data-testid="settings-your-family">
+              <span className="min-w-0 flex-1">
+                <span className="block">{f('title')}</span>
+                <span className="block text-[13px] font-normal text-muted">{fam.children.length === 1 ? f('kids1') : f('kidsN', { n: fam.children.length })}</span>
+              </span>
+              <span className="text-muted" aria-hidden="true">›</span>
+            </button>
+            {fam.admin && (
+              <button type="button" className={rowBtn} onClick={() => { onClose(); navigate('family-invite'); }} data-testid="settings-invite-parent">
+                {f('invite')} <span className="text-muted" aria-hidden="true">›</span>
+              </button>
+            )}
+            <button type="button" className={rowBtn} onClick={() => { onClose(); navigate('family-notices'); }} data-testid="settings-family-activity">
+              <span className="min-w-0 flex-1">
+                <span className="block">{f('familyActivity')}</span>
+                <span className="block text-[13px] font-normal text-muted">{f('familyActivityHint')}</span>
+              </span>
+              <span className="text-muted" aria-hidden="true">›</span>
+            </button>
+          </Group>
+        )}
+        {family && !self && fam === null && (
+          <Group title={f('family')} testId="settings-family">
+            <button type="button" className={rowBtn} onClick={() => { onClose(); navigate('family-join'); }} data-testid="settings-join-family">
+              {f('joinWithCode')} <span className="text-muted" aria-hidden="true">›</span>
+            </button>
+          </Group>
+        )}
 
         {!self && (
         <Group title={t('settingsNotifications')} testId="settings-notifications">

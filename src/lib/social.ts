@@ -93,6 +93,38 @@ export interface PlayerPatch {
   goals?: string;
   aiConsent?: boolean;
 }
+/** A family: its children and its parents (supabase/family.sql, my_family). */
+export interface FamilyChild {
+  id: string;
+  name: string;
+  birthYear: number | null;
+}
+export interface FamilyParent {
+  userId: string;
+  name: string | null;
+  role: 'admin' | 'parent';
+  you: boolean;
+  joinedAt: string;
+}
+export interface FamilyInfo {
+  id: string;
+  admin: boolean;
+  children: FamilyChild[];
+  parents: FamilyParent[];
+  /** The current invite (admin only). */
+  invite: { code: string; token: string; expiresAt: string } | null;
+}
+export type FamilyEventKind = 'parent_joined' | 'parent_removed' | 'parent_left' | 'child_added' | 'child_removed' | 'admin_changed';
+export interface FamilyEvent {
+  id: number;
+  kind: FamilyEventKind;
+  actorName: string | null;
+  subjectName: string | null;
+  aboutYou: boolean;
+  createdAt: string;
+  unseen: boolean;
+}
+export type FamilyResult = Result & { id?: string; code?: string; token?: string; expiresAt?: string; already?: boolean };
 
 export interface Social {
   me: MyProfile;
@@ -125,6 +157,47 @@ export interface Social {
   removeAccount(userId: string): Promise<Result>;
   /** Fetch data again now (new access after a request was accepted). */
   refresh(): void;
+  /** Family (parents): null for coaches and players. */
+  family(): Promise<FamilyInfo | null>;
+  addChild(first: string, last: string, birthYear: number | null): Promise<FamilyResult>;
+  updateChild(id: string, patch: PlayerPatch): Promise<Result>;
+  /** Admin: the child leaves the family (marked as removed, nothing is deleted). */
+  removeChild(id: string): Promise<Result>;
+  /** Admin: a new code and link; the old ones stop working. */
+  newInvite(): Promise<FamilyResult>;
+  /** Join a family with a code or an invite link. */
+  join(key: string): Promise<FamilyResult>;
+  inviteInfo(token: string): Promise<InviteInfo>;
+  removeParent(userId: string): Promise<Result>;
+  leave(): Promise<Result>;
+  makeAdmin(userId: string): Promise<Result>;
+  familyEvents(): Promise<FamilyEvent[]>;
+  markFamilySeen(): Promise<Result>;
+}
+/** What an invite link shows before joining: first names only. */
+export type InviteInfo = { ok?: boolean; error?: string; inviter?: string; children?: string[]; expiresAt?: string };
+
+/* ---- Family events: the unseen count in the top bar ---- */
+let famEvents: FamilyEvent[] | null = null;
+const famListeners = new Set<() => void>();
+export const familyEventsChanged = (rows: FamilyEvent[] | null) => {
+  famEvents = rows;
+  famListeners.forEach((f) => f());
+};
+export const getFamilyEvents = () => famEvents;
+export const onFamilyEvents = (f: () => void) => {
+  famListeners.add(f);
+  return () => {
+    famListeners.delete(f);
+  };
+};
+/** Fetch the family events again (after a change, or when the app comes back). */
+export async function loadFamilyEvents(): Promise<FamilyEvent[]> {
+  const s = current;
+  if (!s || s.me.kind !== 'family' || s.me.holder === 'player') return [];
+  const rows = await s.familyEvents().catch(() => famEvents ?? []);
+  familyEventsChanged(rows);
+  return rows;
 }
 
 let current: Social | null = null;

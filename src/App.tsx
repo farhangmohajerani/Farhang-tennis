@@ -13,6 +13,7 @@ import { MatchPage } from './pages/MatchPage';
 import { MatchSetup } from './pages/MatchSetup';
 import { TournamentDetail } from './pages/TournamentDetail';
 import { ProfilePage } from './pages/Profile';
+import { FamilyPage, JoinPage } from './pages/Family';
 
 export function App() {
   const { name, param } = useRoute();
@@ -54,6 +55,12 @@ export function App() {
       break;
     case 'profile':
       page = <ProfilePage welcome={param === 'welcome'} key={param} />;
+      break;
+    case 'family':
+      page = <FamilyPage param={param} />;
+      break;
+    case 'join':
+      page = <JoinPage token={param} key={param} />;
       break;
     default:
       page = <Dashboard />;

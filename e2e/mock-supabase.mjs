@@ -72,6 +72,14 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
   const pushSubs = new Map(); // endpoint -> {endpoint, user_id, p256dh, auth, lang, user_agent, created_at, disabled_at}
   const matchNotes = new Map(); // match_id -> {match_id, sent_by, sent_at}
   const appKeys = new Map([['app_url', { name: 'app_url', value: 'https://example.com/app/' }]]); // name -> {name, value} (server only)
+  // Families (supabase/family.sql): rows are never deleted, removal stamps removed_at.
+  const families = new Map(); // id -> {id, created_by, created_at}
+  const familyParents = []; // {family_id, user_id, role, joined_at, removed_at, removed_by}
+  const familyChildren = []; // {family_id, player_id, added_by, added_at, removed_at, removed_by}
+  const familyInvites = new Map(); // code -> {code, token, family_id, created_by, created_at, expires_at, used_at, used_by, revoked_at}
+  const familyAttempts = []; // {user_id, at}
+  const familyEvents = []; // {id, family_id, kind, actor, subject_user, subject_player, subject_name, created_at}
+  const familySeen = new Map(); // user_id -> iso
   /** What the notify function sent (the push services are not called in tests). */
   const pushes = [];
   let clock = 0;
@@ -96,7 +104,15 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
     const d = docs.get(`academy/data/players/${p}`)?.data;
     return !!d && d.ownerId === u.id && d.archived !== true;
   };
-  const canSeePlayer = (u, p) => !!p && (p === u?.id || canCoachPlayer(u, p));
+  const activeParent = (uid) => familyParents.find((fp) => fp.user_id === uid && !fp.removed_at) ?? null;
+  const myFamilyId = (u) => activeParent(u?.id)?.family_id ?? null;
+  const isFamilyAdmin = (u) => activeParent(u?.id)?.role === 'admin';
+  const isFamilyOf = (u, p) => {
+    const fam = myFamilyId(u);
+    return !!fam && familyChildren.some((c) => c.family_id === fam && c.player_id === p && !c.removed_at);
+  };
+  const canSeePlayer = (u, p) =>
+    !!p && ((p === u?.id && !familyChildren.some((c) => c.player_id === p)) || isFamilyOf(u, p) || canCoachPlayer(u, p));
   const ownOffline = (u, path, data) => isPlayerPath(path) && !UUID.test(seg(path)) && data?.ownerId === u?.id && data?.archived !== true && !blocked(u);
   const staffRead = (u, path) => !!role(u) || path.startsWith(`family/${u?.id}/`);
   const staffWrite = (u, path) => isAdmin(u) || (role(u) === 'coach' && !path.startsWith('academy/library/') && path !== 'academy/config');
@@ -206,7 +222,253 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
     return moved;
   };
 
+  const checkPlayerPatch = (patch) => {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { error: 'bad_patch' };
+    const year = new Date().getFullYear();
+    const clean = {};
+    if ('name' in patch) {
+      const n = String(patch.name ?? '').trim();
+      if (n.length < 1 || n.length > 60) return { error: 'bad_name' };
+      clean.name = n;
+    }
+    if ('birthYear' in patch) {
+      if (typeof patch.birthYear !== 'number' || patch.birthYear < year - 90 || patch.birthYear > year - 3) return { error: 'bad_year' };
+      clean.birthYear = Math.trunc(patch.birthYear);
+    }
+    if ('hand' in patch) {
+      if (!['right', 'left'].includes(patch.hand)) return { error: 'bad_hand' };
+      clean.hand = patch.hand;
+    }
+    if ('backhand' in patch) {
+      if (!['one', 'two'].includes(patch.backhand)) return { error: 'bad_backhand' };
+      clean.backhand = patch.backhand;
+    }
+    if ('level' in patch) {
+      if (!['beginner', 'intermediate', 'advanced', 'professional'].includes(patch.level)) return { error: 'bad_level' };
+      clean.level = patch.level;
+    }
+    if ('yearsPlaying' in patch) {
+      if (!['<1', '1-3', '3-5', '5+'].includes(patch.yearsPlaying)) return { error: 'bad_years' };
+      clean.yearsPlaying = patch.yearsPlaying;
+    }
+    if ('goals' in patch) clean.goals = String(patch.goals ?? '').trim().slice(0, 500);
+    if ('aiConsent' in patch) {
+      if (typeof patch.aiConsent !== 'boolean') return { error: 'bad_consent' };
+      clean.aiConsent = patch.aiConsent;
+    }
+    return { clean };
+  };
+  const parentName = (uid) => {
+    const pr = profiles.get(uid);
+    if (!pr) return null;
+    const own = String(pr.details?.parentName ?? '').trim();
+    if (own) return own;
+    return pr.holder !== 'parent' || !docs.has(`academy/data/players/${uid}`) ? pr.display_name : null;
+  };
+  const familyLog = (u, fam, kind, subjectUser, subjectPlayer, subjectName) =>
+    familyEvents.push({ id: familyEvents.length + 1, family_id: fam, kind, actor: u?.id ?? null, subject_user: subjectUser, subject_player: subjectPlayer, subject_name: subjectName, created_at: stamp() });
+  const ensureFamily = (u) => {
+    const mine = myFamilyId(u);
+    if (!u || mine) return mine;
+    const pr = profiles.get(u.id);
+    if (!pr || pr.kind !== 'family' || pr.holder === 'player') return null;
+    if (familyParents.some((fp) => fp.user_id === u.id)) return null;
+    const id = crypto.randomUUID();
+    families.set(id, { id, created_by: u.id, created_at: stamp() });
+    familyParents.push({ family_id: id, user_id: u.id, role: 'admin', joined_at: stamp(), removed_at: null, removed_by: null });
+    if (docs.has(`academy/data/players/${u.id}`) && !familyChildren.some((c) => c.player_id === u.id && !c.removed_at))
+      familyChildren.push({ family_id: id, player_id: u.id, added_by: u.id, added_at: stamp(), removed_at: null, removed_by: null });
+    return id;
+  };
+  const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const activeInvite = (key) => {
+    const k = String(key ?? '').trim();
+    const inv = familyInvites.get(k.toUpperCase()) ?? [...familyInvites.values()].find((i) => i.token === k);
+    return inv && !inv.used_at && !inv.revoked_at && Date.parse(inv.expires_at) > now() ? inv : null;
+  };
+  const tidyName = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+  const childName = (pid) => docs.get(`academy/data/players/${pid}`)?.data.name ?? '';
+  const familyJoin = (u, key) => {
+    if (!u) return { error: 'not_signed_in' };
+    if (familyAttempts.filter((x) => x.user_id === u.id && x.at > now() - 3600e3).length >= 10) return { error: 'too_many' };
+    const inv = activeInvite(key);
+    if (!inv) {
+      familyAttempts.push({ user_id: u.id, at: now() });
+      return { error: 'invalid' };
+    }
+    const pr = profiles.get(u.id);
+    if (!pr || pr.kind !== 'family' || pr.holder === 'player') return { error: 'not_parent' };
+    const mine = myFamilyId(u);
+    if (mine === inv.family_id) return { ok: true, already: true };
+    if (mine) {
+      const busy =
+        familyChildren.some((c) => c.family_id === mine && !c.removed_at) || familyParents.some((fp) => fp.family_id === mine && !fp.removed_at && fp.user_id !== u.id);
+      if (busy) return { error: 'already_in_family' };
+      Object.assign(activeParent(u.id), { removed_at: stamp(), removed_by: u.id });
+    }
+    const old = familyParents.find((fp) => fp.family_id === inv.family_id && fp.user_id === u.id);
+    if (old) Object.assign(old, { role: 'parent', joined_at: stamp(), removed_at: null, removed_by: null });
+    else familyParents.push({ family_id: inv.family_id, user_id: u.id, role: 'parent', joined_at: stamp(), removed_at: null, removed_by: null });
+    Object.assign(inv, { used_at: stamp(), used_by: u.id });
+    familyLog(u, inv.family_id, 'parent_joined', u.id, null, parentName(u.id));
+    return { ok: true, familyId: inv.family_id };
+  };
+
   const rpc = {
+    my_family(u) {
+      const fam = ensureFamily(u);
+      if (!fam) return null;
+      const admin = isFamilyAdmin(u);
+      const inv = admin
+        ? [...familyInvites.values()]
+            .filter((i) => i.family_id === fam && !i.used_at && !i.revoked_at && Date.parse(i.expires_at) > now())
+            .sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
+        : null;
+      return {
+        id: fam,
+        admin,
+        children: familyChildren
+          .filter((c) => c.family_id === fam && !c.removed_at)
+          .map((c) => ({ id: c.player_id, name: childName(c.player_id), birthYear: docs.get(`academy/data/players/${c.player_id}`)?.data.birthYear ?? null })),
+        parents: familyParents
+          .filter((fp) => fp.family_id === fam && !fp.removed_at)
+          .sort((a, b) => a.role.localeCompare(b.role) || a.joined_at.localeCompare(b.joined_at))
+          .map((fp) => ({ userId: fp.user_id, name: parentName(fp.user_id), role: fp.role, you: fp.user_id === u.id, joinedAt: fp.joined_at })),
+        invite: inv ? { code: inv.code, token: inv.token, expiresAt: inv.expires_at } : null,
+      };
+    },
+    family_invite_info(_u, a) {
+      const t = String(a.p_token ?? '');
+      if (t.length < 40) return { error: 'invalid' };
+      const inv = [...familyInvites.values()].find((i) => i.token === t);
+      if (!inv) return { error: 'invalid' };
+      if (inv.used_at || inv.revoked_at || Date.parse(inv.expires_at) <= now()) return { error: 'expired' };
+      return {
+        ok: true,
+        inviter: String(parentName(inv.created_by) ?? '').split(' ')[0],
+        children: familyChildren.filter((c) => c.family_id === inv.family_id && !c.removed_at).map((c) => childName(c.player_id).split(' ')[0]),
+        expiresAt: inv.expires_at,
+      };
+    },
+    family_add_child(u, a) {
+      const fam = ensureFamily(u);
+      if (!fam) return { error: 'not_family' };
+      const first = tidyName(a.p_first);
+      const last = tidyName(a.p_last);
+      const year = new Date().getFullYear();
+      if (first.length < 1 || first.length > 40 || last.length < 1 || last.length > 40) return { error: 'bad_name' };
+      const by = a.p_birth_year ?? null;
+      if (by !== null && (by < year - 25 || by > year - 3)) return { error: 'bad_year' };
+      if (familyChildren.filter((c) => c.family_id === fam && !c.removed_at).length >= 10) return { error: 'too_many' };
+      const id = 'kid-' + crypto.randomUUID().replace(/-/g, '');
+      putDoc(`academy/data/players/${id}`, {
+        id, name: `${first} ${last}`, birthYear: by, level: null, hand: null, backhand: null,
+        coachId: '', parentId: '', parentIds: [], goals: '', familyId: fam, aiConsent: false, createdBy: u.id,
+      });
+      familyChildren.push({ family_id: fam, player_id: id, added_by: u.id, added_at: stamp(), removed_at: null, removed_by: null });
+      familyLog(u, fam, 'child_added', null, id, `${first} ${last}`);
+      return { ok: true, id };
+    },
+    family_update_child(u, a) {
+      ensureFamily(u);
+      if (!u || !isFamilyOf(u, a.p_player)) return { error: 'not_family' };
+      const r = checkPlayerPatch(a.p_patch);
+      if (r.error) return r;
+      const d = docs.get(`academy/data/players/${a.p_player}`);
+      if (d) putDoc(d.path, { ...d.data, ...r.clean });
+      if (r.clean.name && a.p_player === u.id) profiles.get(u.id).display_name = r.clean.name;
+      return { ok: true };
+    },
+    family_remove_child(u, a) {
+      const fam = myFamilyId(u);
+      if (!fam || !isFamilyAdmin(u)) return { error: 'not_admin' };
+      const c = familyChildren.find((x) => x.family_id === fam && x.player_id === a.p_player && !x.removed_at);
+      if (!c) return { error: 'not_found' };
+      Object.assign(c, { removed_at: stamp(), removed_by: u.id });
+      familyLog(u, fam, 'child_removed', null, a.p_player, childName(a.p_player));
+      return { ok: true };
+    },
+    family_new_invite(u) {
+      const fam = ensureFamily(u);
+      if (!fam || !isFamilyAdmin(u)) return { error: 'not_admin' };
+      for (const i of familyInvites.values()) if (i.family_id === fam && !i.used_at && !i.revoked_at) i.revoked_at = stamp();
+      let code;
+      do code = [...crypto.randomBytes(6)].map((b) => CODE_ABC[b % 31]).join('');
+      while (familyInvites.has(code));
+      const token = crypto.randomBytes(32).toString('hex');
+      const expiresAt = new Date(now() + 7 * 86400e3).toISOString();
+      familyInvites.set(code, { code, token, family_id: fam, created_by: u.id, created_at: stamp(), expires_at: expiresAt, used_at: null, used_by: null, revoked_at: null });
+      return { ok: true, code, token, expiresAt };
+    },
+    family_join: (u, a) => familyJoin(u, a.p_key),
+    register_invited_parent(u, a) {
+      if (!u) return { error: 'not_signed_in' };
+      if (profiles.has(u.id)) return familyJoin(u, a.p_key);
+      const first = tidyName(a.p_first);
+      const last = tidyName(a.p_last);
+      if (first.length < 1 || first.length > 40 || last.length < 1 || last.length > 40) return { error: 'bad_name' };
+      const consent = String(a.p_consent ?? '').trim();
+      if (consent.length < 1 || consent.length > 40) return { error: 'consent_required' };
+      if (!activeInvite(a.p_key)) return { error: 'invalid' };
+      let name;
+      do name = 'u' + crypto.randomBytes(6).toString('hex').slice(0, 11);
+      while (byUsername(name));
+      profiles.set(
+        u.id,
+        newProfile(u, name, `${first} ${last}`, 'family', {
+          first_name: first, last_name: last, holder: 'parent', discoverable: false, guardian: true,
+          consent_version: consent, consent_at: stamp(), details: { parentName: `${first} ${last}` },
+        }),
+      );
+      return familyJoin(u, a.p_key);
+    },
+    family_remove_parent(u, a) {
+      const fam = myFamilyId(u);
+      if (!fam || !isFamilyAdmin(u)) return { error: 'not_admin' };
+      if (a.p_user === u.id) return { error: 'is_you' };
+      const fp = familyParents.find((x) => x.family_id === fam && x.user_id === a.p_user && !x.removed_at);
+      if (!fp) return { error: 'not_found' };
+      Object.assign(fp, { removed_at: stamp(), removed_by: u.id });
+      familyLog(u, fam, 'parent_removed', a.p_user, null, parentName(a.p_user));
+      return { ok: true };
+    },
+    family_leave(u) {
+      const fam = myFamilyId(u);
+      if (!fam) return { error: 'not_family' };
+      if (isFamilyAdmin(u)) return { error: 'admin_must_hand_over' };
+      Object.assign(activeParent(u.id), { removed_at: stamp(), removed_by: u.id });
+      familyLog(u, fam, 'parent_left', u.id, null, parentName(u.id));
+      return { ok: true };
+    },
+    family_make_admin(u, a) {
+      const fam = myFamilyId(u);
+      if (!fam || !isFamilyAdmin(u)) return { error: 'not_admin' };
+      const to = familyParents.find((x) => x.family_id === fam && x.user_id === a.p_user && !x.removed_at);
+      if (!to || a.p_user === u.id) return { error: 'not_found' };
+      activeParent(u.id).role = 'parent';
+      to.role = 'admin';
+      familyLog(u, fam, 'admin_changed', a.p_user, null, parentName(a.p_user));
+      return { ok: true };
+    },
+    my_family_events(u) {
+      const fam = myFamilyId(u);
+      if (!fam) return [];
+      const since = activeParent(u.id).joined_at;
+      const seen = familySeen.get(u.id) ?? '';
+      return familyEvents
+        .filter((e) => e.family_id === fam && e.created_at >= since && e.actor !== u.id)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .slice(0, 50)
+        .map((e) => ({
+          id: e.id, kind: e.kind, actor_name: parentName(e.actor), subject_name: e.subject_name,
+          about_you: e.subject_user === u.id, created_at: e.created_at, unseen: e.created_at > seen,
+        }));
+    },
+    family_mark_seen(u) {
+      familySeen.set(u.id, stamp());
+      return { ok: true };
+    },
+
     claim_staff(u) {
       // Only a new academy's first admin claims by email (supabase/staff-codes.sql).
       const inv = invites.get(u.email);
@@ -400,40 +662,9 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
     },
     family_update_player(u, a) {
       if (myKind(u) !== 'family') return { error: 'not_family' };
-      const patch = a.p_patch;
-      if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { error: 'bad_patch' };
-      const year = new Date().getFullYear();
-      const clean = {};
-      if ('name' in patch) {
-        const n = String(patch.name ?? '').trim();
-        if (n.length < 1 || n.length > 60) return { error: 'bad_name' };
-        clean.name = n;
-      }
-      if ('birthYear' in patch) {
-        if (typeof patch.birthYear !== 'number' || patch.birthYear < year - 90 || patch.birthYear > year - 3) return { error: 'bad_year' };
-        clean.birthYear = Math.trunc(patch.birthYear);
-      }
-      if ('hand' in patch) {
-        if (!['right', 'left'].includes(patch.hand)) return { error: 'bad_hand' };
-        clean.hand = patch.hand;
-      }
-      if ('backhand' in patch) {
-        if (!['one', 'two'].includes(patch.backhand)) return { error: 'bad_backhand' };
-        clean.backhand = patch.backhand;
-      }
-      if ('level' in patch) {
-        if (!['beginner', 'intermediate', 'advanced', 'professional'].includes(patch.level)) return { error: 'bad_level' };
-        clean.level = patch.level;
-      }
-      if ('yearsPlaying' in patch) {
-        if (!['<1', '1-3', '3-5', '5+'].includes(patch.yearsPlaying)) return { error: 'bad_years' };
-        clean.yearsPlaying = patch.yearsPlaying;
-      }
-      if ('goals' in patch) clean.goals = String(patch.goals ?? '').trim().slice(0, 500);
-      if ('aiConsent' in patch) {
-        if (typeof patch.aiConsent !== 'boolean') return { error: 'bad_consent' };
-        clean.aiConsent = patch.aiConsent;
-      }
+      const r = checkPlayerPatch(a.p_patch);
+      if (r.error) return r;
+      const clean = r.clean;
       const own = docs.get(`academy/data/players/${u.id}`);
       if (own) putDoc(own.path, { ...own.data, ...clean });
       if (clean.name) profiles.get(u.id).display_name = clean.name;
@@ -747,6 +978,8 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       res.writeHead(r.status, { 'Content-Type': 'application/json' });
       return res.end(await r.text());
     }
+    // The invite link's page is shown before signing in (granted to anon in supabase/family.sql).
+    if (p === '/rest/v1/rpc/family_invite_info') return send(200, rpc.family_invite_info(null, json));
     const u = who(req);
     if (!u) return send(401, { message: 'JWT required' });
     if (p === '/auth/v1/user' && req.method === 'GET') return u.service ? send(401, {}) : send(200, { id: u.id, email: u.email });
@@ -871,5 +1104,5 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       canDelete: (path) => canDelete(user, path, docs.get(path)?.data),
     };
   };
-  return new Promise((r) => server.listen(port, () => r({ server, docs, staff, invites, subs, users, profiles, connections, links, pushSubs, matchNotes, appKeys, pushes, linkFor, as })));
+  return new Promise((r) => server.listen(port, () => r({ server, docs, staff, invites, subs, users, profiles, connections, links, pushSubs, matchNotes, appKeys, pushes, linkFor, as, families, familyParents, familyChildren, familyInvites, familyEvents })));
 }

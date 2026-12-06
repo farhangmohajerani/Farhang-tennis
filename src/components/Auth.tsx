@@ -36,10 +36,10 @@ export const primaryCls =
   'flex h-14 w-full items-center justify-center rounded-[14px] bg-accent px-4 text-[18px] font-bold text-accent-ink disabled:opacity-40';
 export const secondaryCls =
   'flex h-14 w-full items-center justify-center rounded-[14px] border-2 border-ink bg-transparent px-4 text-[18px] font-bold text-ink disabled:opacity-40';
-const linkCls = 'font-bold text-link underline underline-offset-2';
+export const linkCls = 'font-bold text-link underline underline-offset-2';
 
 /* ───────── icons (24-unit strokes) ───────── */
-const I = {
+export const I = {
   back: <path d="M15 18l-6-6 6-6" />,
   mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
@@ -50,7 +50,7 @@ const I = {
   ball: <><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6c3.5 3.5 3.5 9.3 0 12.8M18.4 5.6c-3.5 3.5-3.5 9.3 0 12.8" /></>,
   party: <><path d="M4 20l5-14 9 9z" /><path d="M14 4l1-2M19 9l2-1M17 5l2-2" /></>,
 };
-function Svg({ d, size = 24, className }: { d: ReactNode; size?: number; className?: string }) {
+export function Svg({ d, size = 24, className }: { d: ReactNode; size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
       {d}
@@ -105,7 +105,7 @@ export function Title({ eyebrow, title, sub }: { eyebrow?: string; title: string
   );
 }
 
-function Message({ msg }: { msg: { text: string; bad: boolean } | null }) {
+export function Message({ msg }: { msg: { text: string; bad: boolean } | null }) {
   if (!msg) return null;
   return (
     <p
@@ -118,7 +118,7 @@ function Message({ msg }: { msg: { text: string; bad: boolean } | null }) {
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-[15px] font-bold">{label}</span>
@@ -128,7 +128,7 @@ function Field({ label, hint, children }: { label: string; hint?: ReactNode; chi
   );
 }
 
-function EmailInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function EmailInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <input
       id="sb-email"
@@ -147,7 +147,7 @@ function EmailInput({ value, onChange }: { value: string; onChange: (v: string) 
 }
 
 /** Password with a Show / Hide button inside the field. */
-function PasswordInput({ id, value, onChange, autoComplete }: { id: string; value: string; onChange: (v: string) => void; autoComplete: string }) {
+export function PasswordInput({ id, value, onChange, autoComplete }: { id: string; value: string; onChange: (v: string) => void; autoComplete: string }) {
   const [show, setShow] = useState(false);
   return (
     <div className="relative" dir="ltr">
@@ -176,7 +176,7 @@ function PasswordInput({ id, value, onChange, autoComplete }: { id: string; valu
   );
 }
 
-function Rule({ ok, text, testId }: { ok: boolean; text: string; testId?: string }) {
+export function Rule({ ok, text, testId }: { ok: boolean; text: string; testId?: string }) {
   return (
     <li className={`flex items-center gap-2 text-[15px] ${ok ? 'font-bold text-good' : 'text-muted'}`} data-testid={testId} data-ok={ok}>
       <Svg d={ok ? I.check : I.dot} size={18} />
@@ -257,7 +257,7 @@ export function LegalLine({ kind }: { kind: SignupKind }) {
   );
 }
 
-function Check({ checked, onChange, testId, children }: { checked: boolean; onChange: (v: boolean) => void; testId: string; children: ReactNode }) {
+export function Check({ checked, onChange, testId, children }: { checked: boolean; onChange: (v: boolean) => void; testId: string; children: ReactNode }) {
   return (
     <label className="flex cursor-pointer items-start gap-3 rounded-[14px] border-2 border-muted/40 bg-surface p-3.5 text-[16px] leading-snug">
       <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0 accent-[var(--tp-ink)]" checked={checked} onChange={(e) => onChange(e.target.checked)} data-testid={testId} />

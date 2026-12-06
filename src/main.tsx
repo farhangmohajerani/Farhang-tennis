@@ -26,7 +26,12 @@ import {
   type SearchHit,
   type SignupKind,
   type Social,
+  type FamilyInfo,
+  type FamilyResult,
+  type FamilyEventKind,
+  type InviteInfo,
 } from './lib/social';
+import { InviteGate, PENDING_JOIN, inviteTokenFromHash } from './components/Invite';
 import { PrivacyNoticeOverlay } from './components/PrivacyNotice';
 import { AuthPage, KindPicker, LegalLine, NameFields, SignIn, Title, cleanName, namesOk, primaryCls, secondaryCls } from './components/Auth';
 import { T, fa } from './lib/authText';
@@ -101,7 +106,7 @@ function ProfileSetup({
   const [kind, setKind] = useState<SignupKind | null>(fixedKind ?? initial.kind);
   const [first, setFirst] = useState(initial.firstName);
   const [last, setLast] = useState(initial.lastName);
-  const [msg, setMsg] = useState(error ? T.setupFailed : '');
+  const [msg, setMsg] = useState(error === 'invite' ? T.inviteGone : error ? T.setupFailed : '');
   const [busy, setBusy] = useState(false);
   const ok = !!kind && namesOk(first, last);
   return (
@@ -213,6 +218,9 @@ function Blocked({ onSignOut }: { onSignOut: () => void }) {
   );
 }
 
+interface RawFamilyEvent {
+  id: number; kind: FamilyEventKind; actor_name: string | null; subject_name: string | null; about_you: boolean; created_at: string; unseen: boolean;
+}
 interface RawHit {
   username: string; display_name: string; kind: 'coach' | 'family'; holder: Holder | null; verified: boolean; club: string | null; city: string | null;
   status: SearchHit['status']; direction: SearchHit['direction'];
@@ -253,6 +261,7 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
   };
   // A new account goes to its profile first (the questions sign-up no longer asks).
   let fresh = false;
+  let joinedFamily = false;
   if (!user.profile) {
     // Everyone has a profile (supabase/social-3.sql). The admin's account works as a coach.
     const fixedKind = user.role ? 'coach' : null;
@@ -261,7 +270,20 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
       db.rpc<RegisterResult>('register_profile_v3', { p_first: x.firstName, p_last: x.lastName, p_kind: x.kind, p_consent: x.consent });
     let error = '';
     const kind = fixedKind ?? typed.kind;
-    if (kind && typed.firstName.trim() && typed.lastName.trim() && typed.consent) {
+    if (typed.invite && kind === 'family' && typed.firstName.trim() && typed.lastName.trim() && typed.consent) {
+      // Invited by a family's admin: a parent account in that family, without a player of its own.
+      const r = await db
+        .rpc<FamilyResult>('register_invited_parent', { p_key: typed.invite, p_first: typed.firstName, p_last: typed.lastName, p_consent: typed.consent })
+        .catch((): FamilyResult => ({ error: 'failed' }));
+      user = await supabaseUser(db, auth);
+      if (r?.ok) joinedFamily = true;
+      // The invite stopped working in the meantime: no account was made from it. They choose again
+      // (their names were their own, not a child's, so nothing is saved for them here).
+      else if (!user.profile) error = r?.error === 'invalid' ? 'invite' : r?.error ?? 'failed';
+      // The account was made but joining failed (for example too many tries): show the invite again.
+      else window.localStorage.setItem(PENDING_JOIN, typed.invite);
+    }
+    if (!user.profile && !typed.invite && kind && typed.firstName.trim() && typed.lastName.trim() && typed.consent) {
       // Typed and accepted at sign-up: save it now.
       const r = await register({ kind, firstName: typed.firstName, lastName: typed.lastName, consent: typed.consent }).catch((): RegisterResult => ({ error: 'failed' }));
       if (r?.ok || r?.error === 'exists') user = await supabaseUser(db, auth);
@@ -271,7 +293,7 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
       db.stop();
       root.render(
         <ProfileSetup
-          initial={{ kind: fixedKind ?? typed.kind, firstName: typed.firstName, lastName: typed.lastName }}
+          initial={{ kind: fixedKind ?? typed.kind, firstName: typed.invite ? '' : typed.firstName, lastName: typed.invite ? '' : typed.lastName }}
           fixedKind={fixedKind}
           error={error}
           register={register}
@@ -447,6 +469,50 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
       return { ok: true };
     },
     refresh: () => void db.poll(),
+    family: () => db.rpc<FamilyInfo | null>('my_family'),
+    // Family changes add or remove players this person can see: fetch the data again.
+    async addChild(first, last, birthYear) {
+      const r = await db.rpc<FamilyResult>('family_add_child', { p_first: first, p_last: last, p_birth_year: birthYear });
+      if (r?.ok) void db.poll();
+      return r;
+    },
+    async updateChild(id, patch) {
+      const r = await rpc('family_update_child', { p_player: id, p_patch: patch });
+      if (r?.ok) void db.poll();
+      return r;
+    },
+    async removeChild(id) {
+      const r = await rpc('family_remove_child', { p_player: id });
+      if (r?.ok) void db.poll();
+      return r;
+    },
+    newInvite: () => db.rpc<FamilyResult>('family_new_invite'),
+    async join(key) {
+      const r = await db.rpc<FamilyResult>('family_join', { p_key: key });
+      if (r?.ok) void db.poll();
+      return r;
+    },
+    inviteInfo: (token) => db.rpc<InviteInfo>('family_invite_info', { p_token: token }),
+    removeParent: (userId) => rpc('family_remove_parent', { p_user: userId }),
+    async leave() {
+      const r = await rpc('family_leave');
+      if (r?.ok) void db.poll();
+      return r;
+    },
+    makeAdmin: (userId) => rpc('family_make_admin', { p_user: userId }),
+    async familyEvents() {
+      const rows = (await db.rpc<RawFamilyEvent[]>('my_family_events')) ?? [];
+      return rows.map((e) => ({
+        id: e.id,
+        kind: e.kind,
+        actorName: e.actor_name,
+        subjectName: e.subject_name,
+        aboutYou: !!e.about_you,
+        createdAt: e.created_at,
+        unseen: !!e.unseen,
+      }));
+    },
+    markFamilySeen: () => rpc('family_mark_seen'),
   };
   setSocial(social);
   const adapter = new ArtifactDbAdapter(db, user, `Online (Supabase) — each coach sees their connected players, each family their own player`);
@@ -553,7 +619,12 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
   };
   const state = await adapter.load();
   void syncPush(social.savePush, state.settings.lang);
-  if (fresh) window.location.hash = 'profile-welcome';
+  // Signed in to accept an invite: open it now.
+  const pending = window.localStorage.getItem(PENDING_JOIN);
+  if (pending) window.localStorage.removeItem(PENDING_JOIN);
+  if (joinedFamily) window.location.hash = 'family-joined';
+  else if (pending) window.location.hash = 'join-' + pending;
+  else if (fresh) window.location.hash = 'profile-welcome';
   render(state, adapter);
 }
 
@@ -593,7 +664,32 @@ const root = createRoot(document.getElementById('root')!);
     else if (fromLink && linkType === 'recovery') root.render(<SignIn auth={auth} onDone={go} screen="recovery" />);
     else if (fromLink && (linkType === 'signup' || linkType === 'invite' || linkType === 'email_change')) root.render(<SignIn auth={auth} onDone={go} screen="welcome" />);
     else if (await auth.refresh()) go();
-    else root.render(<SignIn auth={auth} onDone={go} />);
+    else if (inviteTokenFromHash()) {
+      // An invite link opened before signing in: who invited them, then their own account.
+      const token = inviteTokenFromHash()!;
+      const info = (url: string) => (t: string) =>
+        fetch(`${url}/rest/v1/rpc/family_invite_info`, {
+          method: 'POST',
+          headers: { apikey: cfg.anonKey, Authorization: `Bearer ${cfg.anonKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_token: t }),
+        }).then((r) => (r.ok ? (r.json() as Promise<InviteInfo>) : { error: 'failed' }));
+      root.render(
+        <InviteGate
+          token={token}
+          auth={auth}
+          info={info(cfg.url)}
+          onDone={go}
+          onSignIn={() => {
+            window.localStorage.setItem(PENDING_JOIN, token);
+            root.render(<SignIn auth={auth} onDone={go} screen="signin" />);
+          }}
+          onLeave={() => {
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+            root.render(<SignIn auth={auth} onDone={go} />);
+          }}
+        />,
+      );
+    } else root.render(<SignIn auth={auth} onDone={go} />);
     return;
   }
   const local: StorageAdapter = LocalStorageAdapter.available() ? new LocalStorageAdapter() : new MemoryAdapter();
