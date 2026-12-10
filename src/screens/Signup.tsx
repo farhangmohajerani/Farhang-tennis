@@ -422,12 +422,13 @@ export function Signup({
     if (!Object.keys(e).length) next();
   };
   // Editing: the answers are saved where sign-up would go to the next screen.
-  const saveEdit = () => {
+  // over: answers just cleared (Skip), which this render's p does not show yet.
+  const saveEdit = (over?: Partial<PlayerAnswers>) => {
     if (!edit || busy) return;
     setBusy(true);
     setMsg(null);
     edit
-      .onSave(p)
+      .onSave(over ? { ...p, ...over } : p)
       .then((err) => err && setMsg({ text: err, bad: true }))
       .catch(() => setMsg({ text: ST.saveFailed, bad: true }))
       .finally(() => setBusy(false));
@@ -479,8 +480,10 @@ export function Signup({
     if ((digits(p.vo2) !== null || p.fileName) && !p.health) e.health = ST.needHealth;
     return e;
   };
-  const clearPro = () => (pendingFiles.delete(cur), setP({ tour: '', tourSingles: '', tourDoubles: '', vo2: '', health: false, fileName: '' }));
-  const clearRank = () => setP({ utr: '', itfJunior: '', itfPro: '', te12: '', te14: '', te16: '', motherCm: '', fatherCm: '' });
+  const NO_PRO = { tour: '', tourSingles: '', tourDoubles: '', vo2: '', health: false, fileName: '' } as const;
+  const NO_RANK = { utr: '', itfJunior: '', itfPro: '', te12: '', te14: '', te16: '', motherCm: '', fatherCm: '' } as const;
+  const clearPro = () => (pendingFiles.delete(cur), setP(NO_PRO));
+  const clearRank = () => setP(NO_RANK);
   const pickFile = (input: HTMLInputElement) => {
     const f = input.files?.[0];
     const { file: _, ...rest } = errs;
@@ -495,7 +498,7 @@ export function Signup({
     setErrs(rest);
     setP({ fileName: f.name });
   };
-  const afterPro = () => (edit ? saveEdit() : child ? go('family') : go('account'));
+  const afterPro = (over?: Partial<PlayerAnswers>) => (edit ? saveEdit(over) : child ? go('family') : go('account'));
 
   const accountErrs = (): Errs => {
     const e: Errs = {};
@@ -1080,7 +1083,7 @@ export function Signup({
               onClick={() => {
                 clearRank();
                 clearPro();
-                afterPro();
+                afterPro({ ...NO_RANK, ...NO_PRO });
               }}
             >
               {child ? ST.skipNoneChild : ST.skipNone}
@@ -1187,7 +1190,7 @@ export function Signup({
               testId="pro-skip"
               onClick={() => {
                 clearPro();
-                afterPro();
+                afterPro(NO_PRO);
               }}
             >
               {child ? ST.skipTheseChild : ST.skipThese}

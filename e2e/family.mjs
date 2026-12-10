@@ -112,6 +112,8 @@ await step('add a child: the sign-up screens, the last name suggested; Ela joins
   await shot(a, '02-add-child');
   await a.getByTestId('about-continue').click();
   await a.getByTestId('game-continue').click();
+  // Typed, then skipped: not saved.
+  await a.getByTestId('utr').fill('7.5');
   await a.getByTestId('rank-skip').click();
   await a.getByTestId('family-page').waitFor();
   await a.getByTestId('family-children').getByText('Ela Kaya').waitFor();
@@ -119,6 +121,7 @@ await step('add a child: the sign-up screens, the last name suggested; Ela joins
   assert.ok(kid, 'a family_children row');
   ELA = kid.player_id;
   assert.equal(mock.docs.get(`academy/data/players/${ELA}`).data.birthDate, `${new Date().getFullYear() - 10}-06-05`);
+  assert.equal(mock.docs.get(`academy/data/players/${ELA}`).data.utr ?? null, null, 'skipped rankings are not saved');
   await go(a, 'dashboard');
   await a.waitForFunction(() => document.querySelectorAll('#player-select option').length === 2, null, { timeout: 8000 });
   assert.deepEqual((await players(a)).sort(), ['Deniz Kaya', 'Ela Kaya']);
