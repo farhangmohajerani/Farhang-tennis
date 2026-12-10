@@ -791,8 +791,15 @@ const root = createRoot(document.getElementById('root')!);
             }).then((r) => (r.ok ? (r.json() as Promise<CoachInviteInfo>) : { error: 'failed' }))
           }
           onAccept={() => {
+            // Accept starts creating an account; the invite opens once it is made.
             window.localStorage.setItem(PENDING_CINVITE, token);
-            leave();
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+            root.render(<SignIn auth={auth} onDone={go} screen="signup" />);
+          }}
+          onSignIn={() => {
+            window.localStorage.setItem(PENDING_CINVITE, token);
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+            root.render(<SignIn auth={auth} onDone={go} screen="signin" />);
           }}
           onLeave={leave}
         />,

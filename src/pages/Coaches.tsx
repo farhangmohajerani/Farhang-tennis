@@ -744,47 +744,72 @@ function ListRow({ name, sub, aside, onClick, testId, lime, icon }: { name: stri
 }
 const listUl: CSSProperties = { listStyle: 'none', margin: 0, padding: '0 24px', display: 'flex', flexDirection: 'column', gap: 10 };
 
+type CoachItem = { key: string; to: string; testId: string; who: string; sub: string; pill?: ReactNode };
+/** One card per coach: the coach, then each child (or you) with where things stand. */
+function CoachCardList({ ov }: { ov: FamilyOverview }) {
+  const { f } = useC();
+  const self = isSelf();
+  const cards = new Map<string, { coach: CoachPlan['coach']; items: CoachItem[] }>();
+  const add = (coach: CoachPlan['coach'], item: CoachItem) => {
+    const c = cards.get(coach.username) ?? { coach, items: [] };
+    c.items.push(item);
+    cards.set(coach.username, c);
+  };
+  for (const p of ov.plans)
+    add(p.coach, {
+      key: p.id,
+      to: `coaches-plan-${p.id}`,
+      testId: `coach-plan-${p.id}`,
+      who: self ? f('coach') : p.playerName,
+      sub: p.sessions === null ? f('logged', { n: p.used }) : f('usedOf', { used: p.used, total: p.sessions }),
+      pill: p.openMore ? statusPill(f, p.openMore) : undefined,
+    });
+  // Accepted requests show as plans; cancelled ones aren't worth showing again.
+  for (const r of ov.requests.filter((x) => x.status !== 'accepted' && x.status !== 'cancelled'))
+    add(r.coach, {
+      key: r.id,
+      to: `coaches-req-${r.id}`,
+      testId: `coach-req-${r.id}`,
+      who: self ? f('sessionsN', { n: r.sessions }) : r.playerName,
+      sub: self ? f('min', { n: r.minutes }) : `${f('sessionsN', { n: r.sessions })} · ${f('min', { n: r.minutes })}`,
+      pill: statusPill(f, r),
+    });
+  return (
+    <ul style={{ ...listUl, marginTop: 20, gap: 12 }} data-testid="coach-cards">
+      {[...cards.values()].map(({ coach, items }) => (
+        <li key={coach.username} style={{ ...cardLine, borderRadius: 16 }} data-testid={`coach-card-${coach.username}`}>
+          <CoachRow name={coach.name} sub={whereOf(coach) || undefined} style={{ padding: 16 }} />
+          {items.map((it) => (
+            <button
+              key={it.key}
+              type="button"
+              onClick={() => navigate(it.to)}
+              data-testid={it.testId}
+              style={{ width: '100%', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px 12px 16px', border: 0, borderTop: '1px solid var(--tp-line)', background: 'transparent', color: 'inherit', fontFamily: 'inherit', textAlign: 'start', cursor: 'pointer' }}
+            >
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 16, fontWeight: 700 }}>{it.who}</span>
+                {it.sub && <span style={{ display: 'block', marginTop: 2, fontSize: 15, color: 'var(--tp-muted)' }}>{it.sub}</span>}
+              </span>
+              {it.pill}
+              <Icon d={P.next} size={20} sw={2.4} color="var(--tp-muted)" style={{ flexShrink: 0, transform: isFa() ? 'scaleX(-1)' : undefined }} />
+            </button>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function MyCoaches({ ov }: { ov: FamilyOverview }) {
   const { f } = useC();
   const self = isSelf();
-  // Accepted requests show as plans; cancelled ones aren't worth showing again.
-  const reqs = ov.requests.filter((r) => r.status !== 'accepted' && r.status !== 'cancelled');
+  const empty = ov.plans.length === 0 && ov.requests.every((r) => r.status === 'accepted' || r.status === 'cancelled');
   return (
     <CScreen testId="coaches-page">
       <Back to="dashboard" />
       <Title eyebrow={f('coaches')} title={f('myCoaches')} lead={self ? f('myCoachesSubSelf') : f('myCoachesSub')} />
-      {ov.plans.length === 0 && reqs.length === 0 && <p style={{ margin: '16px 24px 0', fontSize: 16, color: 'var(--tp-muted)' }}>{f('noCoachYet')}</p>}
-      {ov.plans.length > 0 && (
-        <ul style={{ ...listUl, marginTop: 20 }} data-testid="coach-plans">
-          {ov.plans.map((p) => (
-            <ListRow
-              key={p.id}
-              name={p.coach.name}
-              sub={[self ? '' : p.playerName, p.sessions === null ? f('logged', { n: p.used }) : f('usedOf', { used: p.used, total: p.sessions })].filter(Boolean).join(' · ')}
-              onClick={() => navigate(`coaches-plan-${p.id}`)}
-              testId={`coach-plan-${p.id}`}
-              aside={p.openMore ? statusPill(f, p.openMore) : undefined}
-            />
-          ))}
-        </ul>
-      )}
-      {reqs.length > 0 && (
-        <>
-          <h2 style={{ ...h2s, margin: '24px 24px 10px' }}>{f('requests')}</h2>
-          <ul style={listUl} data-testid="coach-requests">
-            {reqs.map((r) => (
-              <ListRow
-                key={r.id}
-                name={r.coach.name}
-                sub={self ? f('sessionsN', { n: r.sessions }) : f('forName', { name: firstName(r.playerName) })}
-                onClick={() => navigate(`coaches-req-${r.id}`)}
-                testId={`coach-req-${r.id}`}
-                aside={statusPill(f, r)}
-              />
-            ))}
-          </ul>
-        </>
-      )}
+      {empty ? <p style={{ margin: '16px 24px 0', fontSize: 16, color: 'var(--tp-muted)' }}>{f('noCoachYet')}</p> : <CoachCardList ov={ov} />}
       <Grow />
       <Foot>
         <Primary onClick={() => navigate('coaches-find')} testId="coaches-find">
@@ -1277,22 +1302,28 @@ function RequestView({ ov, id }: { ov: FamilyOverview; id: string }) {
     <CScreen testId="coach-pending">
       <Back to="coaches" />
       <Title eyebrow={forWho} title={f('waitingFor', { coach })} lead={f('waitSub')} />
-      <div style={{ ...cardLine, borderRadius: 16, margin: '20px 24px 0', padding: 16 }}>
-        <CoachRow name={r.coach.name} sub={whereOf(r.coach) || undefined} aside={<Pending />} />
-      </div>
-      <section aria-labelledby="asked-h" style={{ padding: '24px 24px 0' }}>
-        <h2 id="asked-h" style={h2s}>
-          {f('askedFor')}
-        </h2>
-        <Chips items={askedChips(f, lang, r)} />
-        {r.note && <p style={{ ...cardLine, margin: '14px 0 0', padding: '14px 16px', fontSize: 16, lineHeight: 1.5, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{r.note}</p>}
+      {/* One card for the coach: who, the status, what was asked, and when (one card per coach). */}
+      <section style={{ ...cardLine, borderRadius: 16, margin: '20px 24px 0' }} data-testid="pending-card">
+        <CoachRow name={r.coach.name} sub={whereOf(r.coach) || undefined} aside={<Pending />} style={{ padding: 16 }} />
+        <div style={{ padding: '16px 16px 0', borderTop: '1px solid var(--tp-line)' }}>
+          <h2 id="asked-h" style={{ ...h2s, fontSize: 15, color: 'var(--tp-muted)' }}>
+            {f('askedFor')}
+          </h2>
+          <Chips items={askedChips(f, lang, r)} />
+          {r.note && <p style={{ margin: '12px 0 0', padding: 12, borderRadius: 10, background: 'var(--tp-bg)', fontSize: 16, lineHeight: 1.5, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{r.note}</p>}
+        </div>
+        <dl style={{ margin: '16px 0 0' }}>
+          {[
+            { label: f('sentOn'), value: mine ? f('byYou', { date: short(lang, r.createdAt) }) : f('sentBy', { date: short(lang, r.createdAt), name: firstName(r.requestedByName!) }) },
+            { label: f('expires'), value: f('expiresOn', { date: short(lang, r.expiresAt), n: daysLeft(r.expiresAt) }) },
+          ].map((x) => (
+            <div key={x.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 16px', borderTop: '1px solid var(--tp-line)' }}>
+              <dt style={{ fontSize: 15, color: 'var(--tp-muted)' }}>{x.label}</dt>
+              <dd style={{ margin: 0, fontSize: 16, fontWeight: 700, textAlign: 'end' }}>{x.value}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
-      <Facts
-        rows={[
-          { label: f('sentOn'), value: mine ? f('byYou', { date: short(lang, r.createdAt) }) : f('sentBy', { date: short(lang, r.createdAt), name: firstName(r.requestedByName!) }) },
-          { label: f('expires'), value: f('expiresOn', { date: short(lang, r.expiresAt), n: daysLeft(r.expiresAt) }) },
-        ]}
-      />
       <Grow />
       <div style={{ padding: '16px 24px 28px' }}>
         <button type="button" style={redLink} onClick={() => navigate(`coaches-cancel-${r.id}`)} data-testid="pending-cancel">

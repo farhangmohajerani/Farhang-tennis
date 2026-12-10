@@ -229,7 +229,7 @@ await step('family: a notification, then old → new with "Changed", accept → 
   await go(a, 'family-notices');
   await a.getByText('Mert Aksoy suggested changes to your request for Deniz Kaya.').waitFor();
   await go(a, 'coaches');
-  await a.getByTestId('coach-requests').getByText('Changed').waitFor();
+  await a.getByTestId('coach-cards').getByText('Changed').waitFor();
   await a.getByTestId(`coach-req-${mock.coachRequests[0].id}`).click();
   await a.getByTestId('coach-counter-family').waitFor();
   await a.getByText('Mert suggested changes').waitFor();
@@ -293,7 +293,8 @@ await step('coach now sees Deniz, the goal, and logs held / didn’t come / canc
 
 await step('family sees the same counter and history (didn’t come counts, cancelled doesn’t)', async () => {
   await go(a, 'coaches');
-  await a.getByTestId(`coach-plan-${PLAN()}`).getByText('Deniz Kaya · 2 of 10 used').waitFor();
+  await a.getByTestId(`coach-plan-${PLAN()}`).getByText('Deniz Kaya').waitFor();
+  await a.getByTestId(`coach-plan-${PLAN()}`).getByText('2 of 10 used').waitFor();
   await a.getByTestId(`coach-plan-${PLAN()}`).click();
   await a.getByTestId('counter-used').getByText('2 of 10 used').waitFor();
   await a.getByText('8 left · 90 min each').waitFor();
@@ -435,11 +436,14 @@ await step('signed out: the link shows the coach, then a new adult player signs 
   const c = await person({ path: '#cinvite-' + TOKEN });
   await c.getByTestId('cinvite-gate').waitFor();
   await c.getByText('Train with Mert Aksoy').waitFor();
-  await c.getByText('New here? You’ll create an account first.').waitFor();
+  await c.getByText('Already have an account?').waitFor();
+  await c.getByTestId('cinvite-gate-signin').waitFor();
   await shot(c, '18-cinvite-signed-out');
   await c.getByTestId('cinvite-gate-accept').click();
   // After signing up the invite opens straight away (a full screen, without the app's bars).
-  await signUpFlow(c, { kind: 'player', first: 'Can', last: 'Yilmaz', email: 'can@example.com', password: 'password123' });
+  // Accept goes straight to creating an account ("Who is this for?").
+  await c.getByTestId('persona-continue').waitFor();
+  await signUpFlow(c, { kind: 'player', first: 'Can', last: 'Yilmaz', email: 'can@example.com', password: 'password123', fromPersona: true });
   await c.getByTestId('cinvite-landing').waitFor();
   await c.getByTestId('cinvite-accept').getByText('Accept invite', { exact: true }).waitFor();
   await c.getByTestId('cinvite-accept').click();
@@ -476,6 +480,8 @@ await step('a coach opening a coach invite is told it’s for players and parent
 await step('family removes Mert as Ela’s coach; the coach stops coaching Can', async () => {
   const ela = mock.coachPlans.find((p) => p.player_id === ELA && p.coach_id === MERT && !p.ended_at);
   await go(a, 'coaches');
+  await a.getByTestId('coach-cards').waitFor();
+  await shot(a, '01b-my-coaches');
   await go(a, `coaches-plan-${ela.id}`);
   await a.getByTestId('remove-coach').click();
   await a.getByTestId('coach-remove').waitFor();

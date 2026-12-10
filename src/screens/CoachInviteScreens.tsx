@@ -76,7 +76,7 @@ export function CoachLanding({
   testId,
   onAccept,
   onLater,
-  newHere,
+  onSignIn,
   accept,
   busy,
   extra,
@@ -86,7 +86,7 @@ export function CoachLanding({
   testId: string;
   onAccept: () => void;
   onLater: () => void;
-  newHere?: boolean;
+  onSignIn?: () => void;
   accept?: string;
   busy?: boolean;
   extra?: ReactNode;
@@ -141,7 +141,14 @@ export function CoachLanding({
         <button type="button" style={textBtnBand} onClick={onLater} data-testid={testId === 'cinvite-gate' ? 'cinvite-gate-later' : 'cinvite-not-now'}>
           {f('notNow')}
         </button>
-        {newHere && <p style={{ margin: 0, textAlign: 'center', fontSize: 14, color: 'var(--tp-band-soft)' }}>{f('newHere')}</p>}
+        {onSignIn && (
+          <p style={{ margin: 0, textAlign: 'center', fontSize: 15, color: 'var(--tp-band-soft)' }}>
+            {f('haveAccount')}{' '}
+            <button type="button" onClick={onSignIn} style={{ border: 0, background: 'transparent', padding: '12px 2px', color: 'var(--tp-band-ink)', fontFamily: 'inherit', fontSize: 15, fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }} data-testid="cinvite-gate-signin">
+              {f('signIn')}
+            </button>
+          </p>
+        )}
       </div>
     </Screen>
   );

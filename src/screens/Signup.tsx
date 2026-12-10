@@ -40,7 +40,7 @@ export type Step =
   | 'about' | 'game' | 'rank' | 'pro' | 'account'
   | 'parent-about' | 'parent-child' | 'connect' | 'family'
   | 'coach-about' | 'consent';
-export type StartScreen = 'signin' | 'recovery' | 'welcome';
+export type StartScreen = 'signin' | 'signup' | 'recovery' | 'welcome';
 
 /* ───────── small pieces copied from the design screens ───────── */
 const footerStyle: CSSProperties = { ...S.footer, position: 'sticky', bottom: 0, paddingBottom: 'max(28px, env(safe-area-inset-bottom, 0px))' };
@@ -338,7 +338,7 @@ export function Signup({
   /** Who invites with a family code, checked before signing up (family_code_info). */
   codeInfo?: (code: string) => Promise<{ ok?: boolean; error?: string; inviter?: string; children?: string[] }>;
 }) {
-  const startStep: Step = edit ? edit.section : screen === 'recovery' ? 'recovery' : notice || screen === 'signin' ? 'signin' : savedLang() ? 'main' : 'language';
+  const startStep: Step = edit ? edit.section : screen === 'recovery' ? 'recovery' : screen === 'signup' ? 'persona' : notice || screen === 'signin' ? 'signin' : savedLang() ? 'main' : 'language';
   const [step, setStepRaw] = useState<Step>(startStep);
   const old = edit ? null : loadDraft();
   const [kind, setKind] = useState<Kind | null>(edit ? (edit.child ? 'family' : 'player') : old?.kind ?? null);

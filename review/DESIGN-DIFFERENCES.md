@@ -67,6 +67,8 @@ Last updated: step 3 (coach screens).
 | 3.10 | **Bottom bar on a child's coach page** highlights "Sessions" (as the design does). Coach screens highlight "Players". | Same as the design. | agreed |
 | 3.11 | **New database file `coaching-2.sql`:** the coach card now carries Languages and Coaching (whom they coach), so the profile and invite page can show them. Nothing else changes. | Coaches already choose these at sign-up. | to do (with the others) |
 | 3.12 | **Home screens** with the coach card (ParentHomeNext, ParentHomePending, HomeCoach) are not in step 3. | They come with step 4, the new home screens. | to do |
+| 3.13 | **One card per coach.** "Your coaches" shows one card for each coach, with a row for each child (plan or request) and its status. A pending request is also one card: coach, what you asked for, the note, sent and expires dates. | Farhang's request: several requests to different coaches stay tidy. | agreed |
+| 3.14 | **Coach invite, signed out:** "Accept invite" goes straight to creating an account ("Who is this for?"), then the invite opens. "Not now" is the second button. The line under the buttons is "Already have an account? **Sign in**" (instead of "New here? You'll create an account first."). | Farhang's request: no extra step or popup. | agreed |
 
 ---
 

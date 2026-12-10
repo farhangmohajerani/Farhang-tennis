@@ -270,12 +270,14 @@ export function CoachInviteGate({
   token,
   info: fetchInfo,
   onAccept,
+  onSignIn,
   onLeave,
 }: {
   token: string;
   info: (token: string) => Promise<CoachInviteInfo>;
-  /** Remember the invite, then sign in or create an account. */
+  /** Remember the invite, then create an account (Accept) or sign in. */
   onAccept: () => void;
+  onSignIn: () => void;
   onLeave: () => void;
 }) {
   const c = coachText(lang);
@@ -298,5 +300,5 @@ export function CoachInviteGate({
     );
   const coach = info.coach;
   if (!info.ok || !coach) return <CoachInviteInvalid testId="cinvite-gate-invalid" onBack={onLeave} />;
-  return <CoachLanding testId="cinvite-gate" coach={coach} onAccept={onAccept} onLater={onLeave} newHere />;
+  return <CoachLanding testId="cinvite-gate" coach={coach} onAccept={onAccept} onLater={onLeave} onSignIn={onSignIn} />;
 }

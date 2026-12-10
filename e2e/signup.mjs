@@ -2,9 +2,10 @@
  * Going through the sign-up screens (src/screens/Signup.tsx) in the browser suites: the shortest way
  * through, the optional screens skipped. Ends on the app's home.
  */
-export async function signUpFlow(page, { kind = 'family', first, last, email, password = 'password123', parentFirst = 'Aylin', parentLast = last, born = '2012' }) {
+export async function signUpFlow(page, { kind = 'family', first, last, email, password = 'password123', parentFirst = 'Aylin', parentLast = last, born = '2012', fromPersona = false }) {
   const t = (id) => page.getByTestId(id);
-  await t('start').click();
+  // fromPersona: the flow already opened on "Who is this for?" (Accept on a coach's invite).
+  if (!fromPersona) await t('start').click();
   await t(`kind-${kind}`).click();
   await t('persona-continue').click();
   if (kind === 'family') {
