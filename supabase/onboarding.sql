@@ -131,7 +131,8 @@ create table if not exists public.family_code_lookups (
 alter table public.family_code_lookups enable row level security;
 create index if not exists family_code_lookups_at on public.family_code_lookups (at);
 
--- Who invites and to which children, for the 6-character code. Wrong codes are counted for everyone: after
+-- Who invites and to which children, for the 6-character code: first names only, as anyone holding the
+-- code can see them before signing up. Wrong codes are counted for everyone: after
 -- 50 in 10 minutes nobody can try for a while, so the codes cannot be guessed one after the other.
 create or replace function public.family_code_info(p_code text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -151,9 +152,9 @@ begin
   insert into public.family_code_lookups (ok) values (true);
   return jsonb_build_object(
     'ok', true,
-    'inviter', coalesce(public.parent_name(v.created_by), ''),
+    'inviter', split_part(btrim(coalesce(public.parent_name(v.created_by), '')), ' ', 1),
     'children', coalesce((
-      select jsonb_agg(coalesce(d.data ->> 'name', '') order by fc.added_at)
+      select jsonb_agg(split_part(btrim(coalesce(d.data ->> 'name', '')), ' ', 1) order by fc.added_at)
       from public.family_children fc left join public.docs d on d.path = 'academy/data/players/' || fc.player_id
       where fc.family_id = v.family_id and fc.removed_at is null), '[]'::jsonb),
     'expiresAt', v.expires_at);

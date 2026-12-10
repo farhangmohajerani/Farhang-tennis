@@ -368,8 +368,8 @@ await step('signing up with a family code: the code shows the family, the parent
   await t('how-connect').click();
   await t('how-continue').click();
   await t('family-code').fill(c.toLowerCase());
-  await t('code-found').getByText(/Code found: Deniz Kaya/).waitFor();
-  await t('code-found').getByText('Invite from Reza Kaya').waitFor();
+  await t('code-found').getByText(/Code found: Deniz\b(?! Kaya)/).waitFor();
+  await t('code-found').getByText('Invite from Reza', { exact: true }).waitFor();
   await shot(n, '17-code-found');
   await t('connect-continue').click();
   await t('auth-family').waitFor();

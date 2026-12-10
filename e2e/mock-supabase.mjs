@@ -724,8 +724,8 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       codeLookups.push({ at: now(), ok: true });
       return {
         ok: true,
-        inviter: parentName(inv.created_by) ?? '',
-        children: familyChildren.filter((c) => c.family_id === inv.family_id && !c.removed_at).map((c) => childName(c.player_id)),
+        inviter: (parentName(inv.created_by) ?? '').trim().split(/\s+/)[0],
+        children: familyChildren.filter((c) => c.family_id === inv.family_id && !c.removed_at).map((c) => (childName(c.player_id) ?? '').trim().split(/\s+/)[0]),
         expiresAt: inv.expires_at,
       };
     },

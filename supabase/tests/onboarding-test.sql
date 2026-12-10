@@ -79,8 +79,8 @@ grant select on inv9 to authenticated, anon;
 set role anon;
 select set_config('request.jwt.claims', '', false) \g /dev/null
 select public.qa('code: before signing up, the code shows who invites and the children',
-  (public.family_code_info((select v ->> 'code' from inv9)) ->> 'inviter') = 'Aylin Kaya'
-  and (public.family_code_info(lower((select v ->> 'code' from inv9))) -> 'children') = '["Deniz Kaya","Ela Kaya"]'::jsonb);
+  (public.family_code_info((select v ->> 'code' from inv9)) ->> 'inviter') = 'Aylin'
+  and (public.family_code_info(lower((select v ->> 'code' from inv9))) -> 'children') = '["Deniz","Ela"]'::jsonb);
 select public.qa('code: a wrong code is not found', (public.family_code_info('ZZZZZ9') ->> 'error') = 'invalid');
 select public.qa('code: anything that is not 6 letters and numbers is refused at once', (public.family_code_info('abc') ->> 'error') = 'invalid');
 select public.qa('code: the lookups table cannot be read', not has_table_privilege('anon', 'public.family_code_lookups', 'select'));
