@@ -13,7 +13,7 @@ import { ST, fill } from './signupText';
 import { S, Screen, Top, Title, Grow, Primary, Lime, Outline, Icon, P, ErrorLine, Why, Avatar, isFa } from './kit';
 import {
   emptyPlayer, saveDraft, loadDraft, clearDraft, birthDate, ageOn, heightCm, weightKg, digits, inRange, RANGES,
-  type PlayerAnswers, type Connected,
+  pendingFiles, MAX_FILE, FILE_TYPES, type PlayerAnswers, type Connected,
 } from '../lib/signupDraft';
 
 const PREFS = 'tennis-progress:prefs';
@@ -327,7 +327,10 @@ export function Signup({
   const [step, setStepRaw] = useState<Step>(startStep);
   const old = loadDraft();
   const [kind, setKind] = useState<Kind | null>(old?.kind ?? null);
-  const [players, setPlayers] = useState<PlayerAnswers[]>(old?.players.length ? old.players : [emptyPlayer()]);
+  const [players, setPlayers] = useState<PlayerAnswers[]>(
+    // A picked file is kept in memory only: after a reload it has to be picked again.
+    old?.players.length ? old.players.map((x, i) => (pendingFiles.has(i) ? x : { ...x, fileName: '' })) : [emptyPlayer()],
+  );
   const [cur, setCur] = useState(0);
   const [parentFirst, setParentFirst] = useState(old?.parentFirst ?? '');
   const [parentLast, setParentLast] = useState(old?.parentLast ?? '');
@@ -446,8 +449,22 @@ export function Signup({
     if ((digits(p.vo2) !== null || p.fileName) && !p.health) e.health = ST.needHealth;
     return e;
   };
-  const clearPro = () => setP({ tour: '', tourSingles: '', tourDoubles: '', vo2: '', health: false, fileName: '' });
+  const clearPro = () => (pendingFiles.delete(cur), setP({ tour: '', tourSingles: '', tourDoubles: '', vo2: '', health: false, fileName: '' }));
   const clearRank = () => setP({ utr: '', itfJunior: '', itfPro: '', te12: '', te14: '', te16: '', motherCm: '', fatherCm: '' });
+  const pickFile = (input: HTMLInputElement) => {
+    const f = input.files?.[0];
+    const { file: _, ...rest } = errs;
+    if (!f) return;
+    const typeOk = FILE_TYPES.includes(f.type) || /\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(f.name);
+    if (!typeOk || f.size > MAX_FILE) {
+      input.value = '';
+      setErrs({ ...rest, file: typeOk ? ST.errFileBig : ST.errFileType });
+      return;
+    }
+    pendingFiles.set(cur, f);
+    setErrs(rest);
+    setP({ fileName: f.name });
+  };
   const afterPro = () => (child ? go('family') : go('account'));
 
   const accountErrs = (): Errs => {
@@ -1102,10 +1119,11 @@ export function Signup({
                 {child ? ST.testsHintChild : ST.testsHint}
               </p>
               <label className="up" style={{ position: 'relative', height: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, border: '2px dashed var(--tp-field)', borderRadius: 12, background: 'var(--tp-surface)', fontSize: 17, fontWeight: 700, cursor: 'pointer' }}>
-                <input type="file" accept="application/pdf,image/*" aria-labelledby="test-label" aria-describedby="test-hint test-why" data-testid="test-file" onChange={(e) => setP({ fileName: e.target.files?.[0]?.name ?? '' })} />
+                <input type="file" accept="application/pdf,image/*" aria-labelledby="test-label" aria-describedby="test-hint test-why" data-testid="test-file" aria-invalid={errs.file ? true : undefined} onChange={(e) => pickFile(e.target)} />
                 <Icon d={P.upload} size={22} />
                 {ST.upload}
               </label>
+              <FieldErr id="file-err">{errs.file}</FieldErr>
               {p.fileName && (
                 <p role="status" data-testid="file-note" style={{ margin: 0, fontSize: 14, lineHeight: 1.45 }}>
                   <strong>{fill(ST.uploadPicked, { name: p.fileName })}</strong> <span style={{ color: 'var(--tp-muted)' }}>{ST.uploadLater}</span>

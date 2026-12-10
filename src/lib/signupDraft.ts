@@ -59,6 +59,14 @@ export interface SignupDraft {
   email?: string;
 }
 
+/**
+ * Test-result files picked on the sign-up screens, by player (index in SignupDraft.players). Files stay
+ * in memory only: they are uploaded right after the account is made, on this page.
+ */
+export const pendingFiles = new Map<number, File>();
+export const MAX_FILE = 10 * 1024 * 1024;
+export const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+
 export function saveDraft(d: SignupDraft) {
   try {
     window.localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
@@ -144,6 +152,8 @@ export function toDetails(p: PlayerAnswers): Record<string, unknown> {
 export const handPatch = (p: PlayerAnswers) => ({ ...(p.hand ? { hand: p.hand } : {}), ...(p.backhand ? { backhand: p.backhand } : {}) });
 
 type Rpc = <T>(name: string, args: Record<string, unknown>) => Promise<T>;
+/** Puts a test-result file in the player's private folder (supabase/test-results.sql). */
+export type Upload = (player: string, file: File) => Promise<boolean>;
 type R = { ok?: boolean; error?: string; id?: string } | null;
 
 /**
@@ -151,7 +161,7 @@ type R = { ok?: boolean; error?: string; id?: string } | null;
  * and the other children (made here). Each step goes on if one fails; what failed can be filled in
  * later in the profile. Returns the steps that failed.
  */
-export async function applySignupDraft(d: SignupDraft, me: string, rpc: Rpc): Promise<string[]> {
+export async function applySignupDraft(d: SignupDraft, me: string, rpc: Rpc, upload?: Upload, files: Map<number, File> = pendingFiles): Promise<string[]> {
   const failed: string[] = [];
   const step = async (name: string, fn: () => Promise<R>) => {
     try {
@@ -172,14 +182,25 @@ export async function applySignupDraft(d: SignupDraft, me: string, rpc: Rpc): Pr
   // Whose answers go to the account's own player: an adult player's, or a family's first child made
   // at sign-up (a family that joined with a code has no own player: every child it made is new).
   const own = d.kind === 'player' || (d.kind === 'family' && !d.connected) ? d.players[0] : null;
+  // The test results, once the details (with the health consent) are saved.
+  const addFile = async (i: number, player: string, p: PlayerAnswers) => {
+    const f = files.get(i);
+    if (!f || !upload || !p.health || !p.fileName) return;
+    try {
+      if (!(await upload(player, f))) failed.push('file:failed');
+    } catch {
+      failed.push('file:failed');
+    }
+  };
   if (own) {
     const hp = handPatch(own);
     if (Object.keys(hp).length) await step('hand', () => rpc<R>(d.kind === 'player' ? 'family_update_player' : 'family_update_child', d.kind === 'player' ? { p_patch: hp } : { p_player: me, p_patch: hp }));
     const det = toDetails(own);
     if (Object.keys(det).length) await step('details', () => rpc<R>('update_player_details', { p_player: me, p_patch: det }));
+    await addFile(0, me, own);
   }
   if (d.kind === 'family') {
-    for (const c of own ? d.players.slice(1) : d.players) {
+    for (const [k, c] of (own ? d.players.slice(1) : d.players).entries()) {
       const bd = birthDate(c);
       const r = await step('child', () => rpc<R>('family_add_child', { p_first: c.first.trim(), p_last: c.last.trim(), p_birth_year: bd ? Number(bd.slice(0, 4)) : null }));
       if (!r?.ok || !r.id) continue;
@@ -187,6 +208,7 @@ export async function applySignupDraft(d: SignupDraft, me: string, rpc: Rpc): Pr
       if (Object.keys(hp).length) await step('hand', () => rpc<R>('family_update_child', { p_player: r.id, p_patch: hp }));
       const det = toDetails(c);
       if (Object.keys(det).length) await step('details', () => rpc<R>('update_player_details', { p_player: r.id, p_patch: det }));
+      await addFile(own ? k + 1 : k, r.id, c);
     }
   }
   return failed;

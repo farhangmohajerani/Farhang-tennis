@@ -1292,20 +1292,38 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
     },
   };
 
+  const testFiles = new Map();
   const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', '*');
     res.setHeader('Access-Control-Allow-Methods', '*');
     if (req.method === 'OPTIONS') return res.end();
-    let body = '';
-    for await (const c of req) body += c;
-    const json = body ? JSON.parse(body) : {};
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const raw = Buffer.concat(chunks);
     const url = new URL(req.url, 'http://x');
     const send = (code, obj) => {
       res.writeHead(code, { 'Content-Type': 'application/json' });
       res.end(obj === undefined ? '' : JSON.stringify(obj));
     };
     const p = url.pathname;
+    // Storage: the private test-results space (supabase/test-results.sql): upload only.
+    if (p.startsWith('/storage/v1/object/')) {
+      const u = who(req);
+      if (!u) return send(400, { statusCode: '403', error: 'Unauthorized', message: 'JWT required' });
+      const [bucket, ...rest] = decodeURIComponent(p.slice('/storage/v1/object/'.length)).split('/');
+      const player = rest.length > 1 ? rest[0] : null;
+      const d = player && docs.get(`academy/data/players/${player}`);
+      const mayAdd = d && d.data.healthConsent === true && (isFamilyOf(u, player) || (player === u.id && profiles.get(u.id)?.kind === 'family'));
+      if (req.method !== 'POST' || bucket !== 'test-results' || !mayAdd) return send(400, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+      if (raw.length > 10485760) return send(413, { statusCode: '413', error: 'Payload too large' });
+      const name = rest.join('/');
+      if (testFiles.has(name)) return send(400, { statusCode: '409', error: 'Duplicate' });
+      testFiles.set(name, { owner: u.id, type: req.headers['content-type'], size: raw.length, bytes: raw });
+      return send(200, { Key: `test-results/${name}` });
+    }
+    const body = raw.toString();
+    const json = body ? JSON.parse(body) : {};
     if (p === '/auth/v1/signup') {
       const email = String(json.email).toLowerCase();
       if (users.has(email)) return send(422, { msg: 'User already registered' });
@@ -1474,5 +1492,5 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       canDelete: (path) => canDelete(user, path, docs.get(path)?.data),
     };
   };
-  return new Promise((r) => server.listen(port, () => r({ server, docs, staff, invites, subs, users, profiles, connections, links, pushSubs, matchNotes, appKeys, pushes, linkFor, as, families, familyParents, familyChildren, familyInvites, familyEvents, coachPlans, coachRequests, coachSessions, coachInvites })));
+  return new Promise((r) => server.listen(port, () => r({ server, docs, staff, invites, subs, users, profiles, connections, links, pushSubs, matchNotes, appKeys, pushes, linkFor, as, families, familyParents, familyChildren, familyInvites, familyEvents, coachPlans, coachRequests, coachSessions, coachInvites, testFiles })));
 }

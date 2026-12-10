@@ -253,6 +253,18 @@ async function callFunction(cfg: SupabaseConfig, auth: SupabaseAuth, name: strin
   return { status: res.status, data: (await res.json().catch(() => ({}))) as Result & { detail?: string } };
 }
 
+/** A test-result file into the player's private folder (supabase/test-results.sql). */
+async function uploadTestResult(cfg: SupabaseConfig, auth: SupabaseAuth, player: string, file: File): Promise<boolean> {
+  const s = await auth.refresh();
+  const safe = file.name.normalize('NFKD').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(-80) || 'file';
+  const res = await fetch(`${cfg.url}/storage/v1/object/test-results/${encodeURIComponent(player)}/${Date.now()}-${encodeURIComponent(safe)}`, {
+    method: 'POST',
+    headers: { apikey: cfg.anonKey, Authorization: `Bearer ${s?.access_token}`, 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' },
+    body: file,
+  });
+  return res.ok;
+}
+
 async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: () => void) {
   const db = new SupabaseDocDb(cfg, auth);
   let user = await supabaseUser(db, auth);
@@ -316,7 +328,7 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
     // The answers given on the sign-up screens (date of birth, height, rankings, more children…).
     const draft = loadDraft();
     if (draft && draft.kind === kind && draft.email && draft.email === user.email.trim().toLowerCase()) {
-      const failed = await applySignupDraft(draft, (await user.id()) ?? '', (name, args) => db.rpc(name, args)).catch(() => ['failed']);
+      const failed = await applySignupDraft(draft, (await user.id()) ?? '', (name, args) => db.rpc(name, args), (player, file) => uploadTestResult(cfg, auth, player, file)).catch(() => ['failed']);
       if (failed.length) console.warn('sign-up answers not saved', failed);
       user = await supabaseUser(db, auth);
       signupDone = true;

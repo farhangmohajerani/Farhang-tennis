@@ -13,7 +13,8 @@ dir="$(mktemp -d /tmp/pgtest-XXXXXX)"
 chmod 777 "$dir"
 cp "$sql"/academy.sql "$sql"/coach-requests.sql "$sql"/subscriptions.sql "$sql"/invites.sql "$sql"/family-matches.sql \
    "$sql"/staff-codes.sql "$sql"/social.sql "$sql"/social-2.sql "$here"/stub.sql "$here"/social-test.sql "$here"/del-test.sql \
-   "$here"/social2-test.sql "$sql"/social-3.sql "$here"/social3-test.sql "$sql"/family.sql "$here"/family-test.sql "$sql"/coaching.sql "$here"/coaching-test.sql "$sql"/onboarding.sql "$here"/onboarding-test.sql "$dir"/
+   "$here"/social2-test.sql "$sql"/social-3.sql "$here"/social3-test.sql "$sql"/family.sql "$here"/family-test.sql "$sql"/coaching.sql "$here"/coaching-test.sql "$sql"/onboarding.sql "$here"/onboarding-test.sql \
+   "$here"/storage-stub.sql "$sql"/test-results.sql "$here"/test-results-test.sql "$dir"/
 chmod 644 "$dir"/*.sql
 port=5499
 run "'$bin/initdb' -D '$dir/data' -A trust -U postgres >/dev/null"
@@ -67,4 +68,13 @@ psql "-f '$dir/onboarding-test.sql'" >/dev/null
 psql "-At -c \"select format('sign-up answers: details, health consent, coach profile, family code: %s of %s passed', count(*) filter (where ok), count(*)) from public.qa_results where n > $before\""
 psql "-At -c \"select '  FAILED: ' || label from public.qa_results where ok is not true and n > $before order by n\""
 f7=$(psql "-At -c \"select count(*) from public.qa_results where ok is not true and n > $before\"")
-[ "$f1" = 0 ] && [ "$f2" = 0 ] && [ "$f3" = 0 ] && [ "$f4" = 0 ] && [ "$f5" = 0 ] && [ "$f6" = 0 ] && [ "$f7" = 0 ]
+# Test results in private storage (test-results.sql), run twice.
+before=$(psql "-At -c \"select coalesce(max(n), 0) from public.qa_results\"")
+psql "-f '$dir/storage-stub.sql'" >/dev/null
+psql "-f '$dir/test-results.sql'" >/dev/null
+psql "-f '$dir/test-results.sql'" >/dev/null
+psql "-f '$dir/test-results-test.sql'" >/dev/null
+psql "-At -c \"select format('test results: private storage: %s of %s passed', count(*) filter (where ok), count(*)) from public.qa_results where n > $before\""
+psql "-At -c \"select '  FAILED: ' || label from public.qa_results where ok is not true and n > $before order by n\""
+f8=$(psql "-At -c \"select count(*) from public.qa_results where ok is not true and n > $before\"")
+[ "$f8" = 0 ] && [ "$f1" = 0 ] && [ "$f2" = 0 ] && [ "$f3" = 0 ] && [ "$f4" = 0 ] && [ "$f5" = 0 ] && [ "$f6" = 0 ] && [ "$f7" = 0 ]

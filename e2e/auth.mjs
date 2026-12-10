@@ -137,8 +137,16 @@ await step('rankings, then the health box: VO2 max needs the health consent', as
   await t(p, 'rank-continue').click();
   await t(p, 'auth-child-pro').waitFor();
   await t(p, 'vo2').fill('48');
+  // A file that is too big is refused; a PDF is kept for after the account is made.
+  await t(p, 'test-file').setInputFiles({ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) });
+  await t(p, 'field-error').getByText('Choose a file smaller than 10 MB.').waitFor();
+  await t(p, 'test-file').setInputFiles({ name: 'notes.html', mimeType: 'text/html', buffer: Buffer.from('<p>x</p>') });
+  await t(p, 'field-error').getByText('Choose a PDF or a picture (JPG, PNG, HEIC).').waitFor();
+  await t(p, 'test-file').setInputFiles({ name: 'Blood test (March).pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
+  await t(p, 'file-note').getByText('Picked: Blood test (March).pdf').waitFor();
+  assert.equal(await t(p, 'field-error').count(), 0);
   await t(p, 'pro-continue').click();
-  await t(p, 'problem').getByText('Tick the health information box, or leave VO2 max empty.').waitFor();
+  await t(p, 'problem').getByText('Tick the health information box, or leave VO2 max and test results empty.').waitFor();
   await t(p, 'health').check();
   await t(p, 'pro-continue').click();
   await t(p, 'auth-family').waitFor();
@@ -233,6 +241,11 @@ await step('the account is made: Deniz is the account’s player, Ela is added, 
   assert.equal(deniz.te12, 45);
   assert.equal(deniz.vo2max, 48);
   assert.equal(deniz.healthConsent, true);
+  const files = [...mock.testFiles.entries()];
+  assert.equal(files.length, 1, 'the test results were uploaded');
+  assert.match(files[0][0], new RegExp(`^${id}/\\d+-Blood-test-March-\\.pdf$`));
+  assert.equal(files[0][1].bytes.toString(), '%PDF-1.4 test');
+  assert.equal(files[0][1].type, 'application/pdf');
   const ela = [...mock.docs.values()].find((d) => d.data?.name === 'Ela Kaya');
   assert.ok(ela, 'Ela was added');
   assert.equal(ela.data.birthDate, '2016-09-05');
