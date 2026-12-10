@@ -8,7 +8,7 @@ Farhang to review, and changes are made where he asks.
 Status: **open** = waiting for a decision, **agreed** = Farhang said keep it
 this way, **to do** = must be done before going live.
 
-Last updated: step 2 (family screens, settings, your profile).
+Last updated: step 3 (coach screens).
 
 ---
 
@@ -42,7 +42,7 @@ Last updated: step 2 (family screens, settings, your profile).
 | 2.4 | **Your profile:** the email can't be edited ("To change your email, contact us"). | Changing an email needs a confirmation email. | open |
 | 2.5 | **"Coming soon"** for Your plan, Payment method, Billing history, Terms of service, Contact us and Two-step sign-in. | Not built yet; payments would need a payment provider. | open |
 | 2.6 | **A child's own login** (Child access screen) is not built. | Needs a new kind of account in the database. | open |
-| 2.7 | **Removing a coach** (Remove coach sheet) is not built. | Comes with step 3, the coach screens. | to do |
+| 2.7 | **Removing a coach** (Remove coach sheet). | Built in step 3. | done |
 | 2.8 | **A child's profile rows:** Basics = name and date of birth; Game = height, weight, hand and backhand. The design puts height and weight under Basics. | The rows open the sign-up screens, which ask in this order. | open |
 | 2.9 | **Editing a child section:** the button says "Save changes" (the design shows "Continue"). | You save and go back, rather than go on. | open |
 | 2.10 | **Invite landing:** "Invite from Aylin", first name only (the design shows "Aylin Kaya"). | Same privacy rule as 1.5. | open |
@@ -51,19 +51,29 @@ Last updated: step 2 (family screens, settings, your profile).
 | 2.13 | **Push notifications switch** is greyed out, with a short note, where the phone or browser can't show notifications (for example an iPhone before the app is added to the Home Screen). | Not in the design; needed so people know why. | open |
 | 2.14 | **Settings shows "Delete my account"** as a red link and confirms by typing a word. The design has no delete confirmation screen. | App Store rule: deletion must be possible in the app, and safe. | open |
 
-## Step 3: coach screens (next)
+## Step 3: coach screens
 
 | # | Difference | Why | Status |
 |---|---|---|---|
-| 3.1 | Six extra screens were added to the design for review (row "20 · Step 3 additions"): child's coach with goal, more sessions asked, coach declines a request, coach requests for more sessions, stop coaching, coach invite link no longer works. | They go in the app only after approval. | open |
-| 3.2 | "Invite by email" for coaches: shown as designed but marked "Coming soon". | The app can't send email yet without a new service, which may cost money. | open |
+| 3.1 | Six extra screens, added to the design (row "20 · Step 3 additions"): child's coach with goal, more sessions asked, coach declines a request, coach requests for more sessions, stop coaching, coach invite link no longer works. | Approved by Farhang: they go in the app. | agreed |
+| 3.2 | No "Invite by email" for coaches in the MVP. Coaches share the invite by QR code, or copy the link and send it any way they like (text, WhatsApp, email). The email box in the design is left out. | Farhang's decision for the MVP. | agreed |
+| 3.3 | **"Report a problem with a session"** (ReportProblem screen) is not built, and the link is hidden. | It needs a new database table, and a place where the coach sees and fixes reports. | open |
+| 3.4 | **"Tell Deniz"** on "You and Mert are all set" is left out (the app shows the design's version without it). The child-account screens (child asks for a coach, child's coach notice and intro, parent approves a child's request) are not built. | Children have no login yet (see 2.6). | open |
+| 3.5 | **The coach's page for one player** (log a session, goal, history, "Stop coaching") is built from the design pieces, but its layout is ours. The design's "Coach planner" screen comes in a later step. | No step-3 design for this page. | open |
+| 3.6 | **Extra links the design doesn't show:** "My players (n)" under Requests; "Make a new link" on Invite players (the old link stops working); "Set a goal for these sessions" on a coach's page when there is no goal yet. | Otherwise these things can't be reached. | open |
+| 3.7 | **My players, invite link row:** shows "Your invite link · Expires in 14 days", without "Shared 3 days ago" and the "Not used" tag. | One link works for everyone, so "not used" doesn't apply; the app doesn't record when it was shared. | open |
+| 3.8 | **Coach profile:** also shows "Experience" (years coaching) under Languages and Coaching, a green tick for verified coaches, and a line such as "Mert is Deniz's coach" when a child already trains with this coach. | Coaches enter years at sign-up; the line stops a second request. | open |
+| 3.9 | **Coach invite, signed in:** an adult player taps "Accept invite" on the dark screen and is done; a parent taps it and then chooses the children. If the person is a coach, the page says the invite is for players and parents. | Matches the design's steps; the coach case isn't in the design. | open |
+| 3.10 | **Bottom bar on a child's coach page** highlights "Sessions" (as the design does). Coach screens highlight "Players". | Same as the design. | agreed |
+| 3.11 | **New database file `coaching-2.sql`:** the coach card now carries Languages and Coaching (whom they coach), so the profile and invite page can show them. Nothing else changes. | Coaches already choose these at sign-up. | to do (with the others) |
+| 3.12 | **Home screens** with the coach card (ParentHomeNext, ParentHomePending, HomeCoach) are not in step 3. | They come with step 4, the new home screens. | to do |
 
 ---
 
 ## Before going live (to do)
 
 1. Run the database files on the real Supabase project, in this order, **only with Farhang's OK**:
-   `family.sql`, `coaching.sql`, `onboarding.sql`, `test-results.sql`, `family-2.sql`
+   `family.sql`, `coaching.sql`, `onboarding.sql`, `test-results.sql`, `family-2.sql`, `coaching-2.sql`
    (with the earlier files first, as listed in `supabase/tests/run.sh`). If `family.sql` is
    ever run again, `family-2.sql` must be run again after it.
 2. Unpause the Supabase project "tennis-progress" (it is paused). Free plan; file storage is free up to 1 GB.

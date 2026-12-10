@@ -9,11 +9,12 @@ import { CONSENT_VERSION, type CoachInviteInfo, type InviteInfo } from '../lib/s
 import { coachText } from '../lib/coachText';
 import { T, fa, friendly } from '../lib/authText';
 import { familyText, nameList } from '../lib/familyText';
-import { AuthPage, I, Svg, Title, cleanName, namesOk, primaryCls, secondaryCls } from './Auth';
+import { I, Svg, Title, cleanName, namesOk } from './Auth';
 import { PrivacyNoticeOverlay } from './PrivacyNotice';
 import { Screen, Top, Title as KTitle, Grow, Footer, Primary, Lime, ErrorLine, Avatar, S } from '../screens/kit';
 import { AgreeLine, FieldErr, NewPassword, ProblemBox, bad, col8, formStyle, inputStyle, type Errs } from '../screens/Signup';
 import { ST } from '../screens/signupText';
+import { CoachInviteInvalid, CoachLanding } from '../screens/CoachInviteScreens';
 import { BandFrame, InviteInvalidScreen, InviteLandingBody, bandNote } from '../screens/FamilyScreens';
 
 /** The invite to open after signing in (kept on this device until then). */
@@ -291,51 +292,11 @@ export function CoachInviteGate({
   }, [token]);
   if (!info)
     return (
-      <AuthPage testId="cinvite-loading">
-        <p className="mt-10 text-center text-muted">{c('loading')}</p>
-      </AuthPage>
+      <Screen testId="cinvite-loading">
+        <p style={{ margin: '40px 24px', textAlign: 'center', color: 'var(--tp-muted)' }}>{c('loading')}</p>
+      </Screen>
     );
   const coach = info.coach;
-  if (!info.ok || !coach)
-    return (
-      <AuthPage
-        testId="cinvite-gate-invalid"
-        actions={
-          <button type="button" className={secondaryCls} onClick={onLeave} data-testid="cinvite-go-back">
-            {f('goBack')}
-          </button>
-        }
-      >
-        <div className="mt-6 flex flex-col gap-4">
-          <span className="grid h-20 w-20 place-items-center rounded-full bg-bad-soft text-bad">
-            <Svg d={I.info} size={36} />
-          </span>
-          <Title title={c('inviteBad')} sub={c('inviteBadSub')} />
-        </div>
-      </AuthPage>
-    );
-  return (
-    <AuthPage
-      testId="cinvite-gate"
-      actions={
-        <>
-          <button type="button" className={primaryCls} onClick={onAccept} data-testid="cinvite-gate-accept">
-            {c('acceptInvite')}
-          </button>
-          <button type="button" className={secondaryCls} onClick={onLeave} data-testid="cinvite-gate-later">
-            {c('notNow')}
-          </button>
-          <p className="m-0 text-center text-[14px] text-muted">{c('newHere')}</p>
-        </>
-      }
-    >
-      <div className="mt-6 flex flex-col gap-4">
-        <span className="grid h-20 w-20 place-items-center rounded-full bg-lime font-display text-[34px] text-lime-ink" aria-hidden="true">
-          {coach.name.charAt(0).toUpperCase()}
-        </span>
-        <Title eyebrow={c('inviteFromCoach')} title={c('trainWith', { coach: coach.name })} sub={[coach.club, coach.city].filter(Boolean).join(' · ') || undefined} />
-        {coach.certifications && <p className="m-0 text-[16px]">{coach.certifications}</p>}
-      </div>
-    </AuthPage>
-  );
+  if (!info.ok || !coach) return <CoachInviteInvalid testId="cinvite-gate-invalid" onBack={onLeave} />;
+  return <CoachLanding testId="cinvite-gate" coach={coach} onAccept={onAccept} onLater={onLeave} newHere />;
 }

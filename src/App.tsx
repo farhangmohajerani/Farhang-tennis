@@ -27,6 +27,10 @@ export function App() {
   if (name === 'family') return <FamilyPage param={param} />;
   if (name === 'join') return <JoinPage token={param} key={param} />;
   if (name === 'settings') return <SettingsPage param={param} />;
+  // The coach screens too (design rows "Coaches" and "Coach side").
+  if (name === 'coaches') return <CoachesPage param={param} />;
+  if (name === 'coaching') return <CoachingPage param={param} />;
+  if (name === 'cinvite') return <CoachInvitePage token={param} key={param} />;
   let page;
   switch (name) {
     case 'library':
@@ -65,15 +69,6 @@ export function App() {
       break;
     case 'profile':
       page = <ProfilePage welcome={param === 'welcome'} key={param} />;
-      break;
-    case 'coaches':
-      page = <CoachesPage param={param} />;
-      break;
-    case 'coaching':
-      page = <CoachingPage param={param} />;
-      break;
-    case 'cinvite':
-      page = <CoachInvitePage token={param} key={param} />;
       break;
     default:
       page = <Dashboard />;

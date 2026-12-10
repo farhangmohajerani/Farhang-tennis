@@ -11,17 +11,29 @@
  * Coach routes: #coaching, #coaching-counter-<id>, #coaching-decline-<id>, #coaching-players,
  *   #coaching-player-<plan>, #coaching-stop-<plan>, #coaching-invite.
  * Invite link: #cinvite-<token> (signed in; signed out it is Invite.tsx's CoachInviteGate).
+ * Every screen is a full screen from the design (rows "Coaches" and "Coach side"), built from screens/kit.
  */
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from '../lib/store';
 import { navigate } from '../lib/router';
-import { getSocial, loadFamilyEvents, type CoachCard, type CoachHit, type CoachInviteInfo, type CoachPlan, type CoachProfile, type CoachRequest, type CoachingOverview, type Minutes, type SessionStatus } from '../lib/social';
+import {
+  getSocial,
+  loadFamilyEvents,
+  type CoachHit,
+  type CoachInviteInfo,
+  type CoachPlan,
+  type CoachProfile,
+  type CoachRequest,
+  type CoachingOverview,
+  type Minutes,
+  type SessionStatus,
+} from '../lib/social';
 import { AREAS, coachError, coachText, type CoachKey } from '../lib/coachText';
 import { firstName } from '../lib/familyText';
 import { formatDate } from '../lib/i18n';
 import { qrMatrix } from '../lib/qr';
-import { cx } from '../components/ui';
-import { Alert, Avatar, Back, Head, Page, Row, btnDanger, btnPrimary, btnSecondary, fieldCls, linkDanger } from './Family';
+import { S, Screen, Top, Title, Grow, Footer, Primary, Lime, Outline, ErrorLine, Avatar, Sheet, Dots, BottomNav, Icon, P, isFa } from '../screens/kit';
+import { CertChips, CoachInviteInvalid, CoachLanding, certList, coachFacts } from '../screens/CoachInviteScreens';
 
 /* ───────── data ───────── */
 let cached: CoachingOverview | null | undefined;
@@ -125,289 +137,612 @@ function link(hash: string) {
   return `${window.location.origin}${window.location.pathname}#${hash}`;
 }
 
-function Loading() {
-  const { f } = useC();
-  return <p className="mt-8 text-muted">{f('loading')}</p>;
-}
-function Gone({ back }: { back: string }) {
-  const { f } = useC();
+/* ═════════ design pieces (design rows "Coaches" and "Coach side") ═════════ */
+const fs: CSSProperties = { border: 0, margin: 0, padding: 0, minWidth: 0 };
+const h2s: CSSProperties = { margin: '0 0 10px', fontSize: 16, fontWeight: 700 };
+const cardLine: CSSProperties = { boxSizing: 'border-box', border: '2px solid var(--tp-card-line)', borderRadius: 14, background: 'var(--tp-surface)' };
+const chip: CSSProperties = { display: 'inline-flex', alignItems: 'center', padding: '6px 12px', borderRadius: 999, background: 'var(--tp-chip)', fontSize: 15, fontWeight: 700 };
+const pendingPill: CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  flexShrink: 0,
+  padding: '3px 10px',
+  borderRadius: 999,
+  background: 'var(--tp-pending)',
+  color: 'var(--tp-ink)',
+  fontSize: 14,
+  fontWeight: 700,
+};
+const redLink: CSSProperties = {
+  minHeight: 48,
+  display: 'inline-flex',
+  alignItems: 'center',
+  padding: '0 12px',
+  border: 0,
+  background: 'transparent',
+  color: 'var(--tp-bad)',
+  fontFamily: 'inherit',
+  fontSize: 16,
+  fontWeight: 700,
+  textDecoration: 'underline',
+  textUnderlineOffset: 3,
+  cursor: 'pointer',
+};
+const inkLink: CSSProperties = { ...S.textLink, fontSize: 16 };
+const centerLink: CSSProperties = { ...S.textLink, fontSize: 17, textAlign: 'center' };
+const smallBtn: CSSProperties = {
+  flex: 1,
+  height: 48,
+  borderRadius: 10,
+  fontFamily: 'inherit',
+  fontSize: 16,
+  fontWeight: 700,
+  cursor: 'pointer',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  boxSizing: 'border-box',
+  padding: '0 8px',
+};
+const accentSmall: CSSProperties = { ...smallBtn, border: 0, background: 'var(--tp-accent)', color: 'var(--tp-accent-ink)' };
+const outlineSmall: CSSProperties = { ...smallBtn, border: '2px solid var(--tp-ink)', background: 'var(--tp-surface)', color: 'var(--tp-ink)' };
+const SEARCH = (
+  <>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-4-4" />
+  </>
+);
+
+/** A coach screen: the design's frame with the bottom bar. */
+function CScreen({ testId, children, nav = 'family', active }: { testId: string; children: ReactNode; nav?: 'family' | 'coach' | false; active?: string }) {
   return (
-    <Page testId="coach-gone">
-      <Back to={back} />
-      <p className="mt-4 text-[17px] text-muted">{f('gone')}</p>
-    </Page>
+    <Screen testId={testId}>
+      {children}
+      {nav && <BottomNav kind={nav} active={active ?? (nav === 'coach' ? 'coaching' : 'dashboard')} />}
+    </Screen>
   );
 }
-function Done({ title, sub, children, testId }: { title: string; sub?: ReactNode; children?: ReactNode; testId: string }) {
+const Back = ({ to }: { to: string }) => <Top onBack={() => navigate(to)} />;
+/** The footer of a screen that also has the bottom bar: it scrolls with the page. */
+const Foot = ({ children }: { children: ReactNode }) => <Footer style={{ position: 'static', borderTop: 0 }}>{children}</Footer>;
+
+function Loading({ nav = 'family' }: { nav?: 'family' | 'coach' | false }) {
+  const { f } = useC();
   return (
-    <Page testId={testId}>
-      <div className="mt-10 flex flex-col gap-4">
-        <span className="grid h-20 w-20 place-items-center rounded-full bg-lime font-display text-[34px] text-lime-ink" aria-hidden="true">
-          ✓
-        </span>
-        <Head title={title} sub={sub} />
-        {children}
-      </div>
-    </Page>
+    <CScreen testId="coach-loading" nav={nav}>
+      <p style={{ margin: '40px 24px', color: 'var(--tp-muted)' }}>{f('loading')}</p>
+    </CScreen>
+  );
+}
+function Gone({ back, nav = 'family' }: { back: string; nav?: 'family' | 'coach' }) {
+  const { f } = useC();
+  return (
+    <CScreen testId="coach-gone" nav={nav}>
+      <Back to={back} />
+      <p style={{ margin: '16px 24px', fontSize: 17, color: 'var(--tp-muted)' }}>{f('gone')}</p>
+    </CScreen>
   );
 }
 
-/** A two-column list: what was agreed or asked for. */
-function Facts({ rows, testId }: { rows: { label: string; value: ReactNode }[]; testId?: string }) {
+/** A small line with a circle-i (privacy notes). */
+function InfoLine({ children, style, lock }: { children: ReactNode; style?: CSSProperties; lock?: boolean }) {
+  return (
+    <p style={{ margin: '16px 24px 0', display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, lineHeight: 1.45, color: 'var(--tp-muted)', ...style }}>
+      <Icon d={lock ? P.lock : P.info} size={18} style={{ flexShrink: 0, marginTop: 1 }} />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/** Label and value rows in a card. */
+function Facts({ rows, testId, style }: { rows: { label: string; value: ReactNode }[]; testId?: string; style?: CSSProperties }) {
   if (!rows.length) return null;
   return (
-    <dl className="m-0 mt-4 divide-y divide-line rounded-2xl border-2 border-line bg-surface" data-testid={testId}>
-      {rows.map((r) => (
-        <div key={r.label} className="flex items-center justify-between gap-3 px-4 py-3">
-          <dt className="text-[15px] text-muted">{r.label}</dt>
-          <dd className="m-0 text-end text-[16px] font-bold">{r.value}</dd>
+    <dl style={{ ...cardLine, margin: '24px 24px 0', ...style }} data-testid={testId}>
+      {rows.map((r, i) => (
+        <div key={r.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 16px', borderTop: i ? '1px solid var(--tp-line)' : 0 }}>
+          <dt style={{ fontSize: 15, color: 'var(--tp-muted)' }}>{r.label}</dt>
+          <dd style={{ margin: 0, fontSize: 16, fontWeight: 700, textAlign: 'end' }}>{r.value}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-function Note({ label, text }: { label: string; text: string | null | undefined }) {
+/** "Message from Mert" with the text in a card. */
+function NoteBox({ label, text, style }: { label: string; text: string | null | undefined; style?: CSSProperties }) {
   if (!text) return null;
   return (
-    <div className="mt-4 rounded-xl bg-sunken p-3.5" data-testid="coach-note">
-      <p className="m-0 text-[14px] font-bold text-muted">{label}</p>
-      <p className="m-0 mt-1 whitespace-pre-line text-[16px] leading-normal [overflow-wrap:anywhere]">{text}</p>
+    <section style={{ padding: '20px 24px 0', ...style }} data-testid="coach-note">
+      <h2 style={{ ...h2s, margin: '0 0 8px' }}>{label}</h2>
+      <p style={{ ...cardLine, margin: 0, padding: '14px 16px', fontSize: 16, lineHeight: 1.5, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{text}</p>
+    </section>
+  );
+}
+
+/** Coach's letter, name and a line under it (request cards, declined, expired). */
+function CoachRow({ name, sub, aside, size = 52, style, testId }: { name: string; sub?: ReactNode; aside?: ReactNode; size?: number; style?: CSSProperties; testId?: string }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, ...style }} data-testid={testId}>
+      <Avatar name={name} size={size} fontSize={Math.round(size * 0.44)} bg="var(--tp-avatar)" color="var(--tp-ink)" />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <p style={{ margin: 0, fontSize: size >= 52 ? 18 : 17, fontWeight: 700 }}>{name}</p>
+        {sub && <p style={{ margin: '2px 0 0', fontSize: 15, color: 'var(--tp-muted)' }}>{sub}</p>}
+      </div>
+      {aside}
+    </div>
+  );
+}
+const Pending = ({ children }: { children?: ReactNode }) => {
+  const { f } = useC();
+  return <span style={pendingPill}>{children ?? f('pending')}</span>;
+};
+
+function Chips({ items, style, testId }: { items: string[]; style?: CSSProperties; testId?: string }) {
+  return (
+    <p style={{ margin: 0, display: 'flex', flexWrap: 'wrap', gap: 6, ...style }} data-testid={testId}>
+      {items.filter(Boolean).map((x) => (
+        <span key={x} style={chip}>
+          {x}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function Stepper({ value, set, label, hint, min = 1, max = 100 }: { value: number; set: (n: number) => void; label: string; hint?: string; min?: number; max?: number }) {
+  const { f } = useC();
+  // While typing the box shows what was typed; otherwise the number itself.
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <div style={{ padding: '24px 24px 0' }}>
+      <label htmlFor="sessions" style={{ display: 'block', fontSize: 16, fontWeight: 700, marginBottom: hint ? 2 : 8 }}>
+        {label}
+      </label>
+      {hint && (
+        <p id="sessions-hint" style={{ margin: '0 0 8px', fontSize: 15, color: 'var(--tp-muted)' }}>
+          {hint}
+        </p>
+      )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <button type="button" className="step" onClick={() => set(Math.max(min, value - 1))} disabled={value <= min} aria-label={f('fewer')} data-testid="sessions-minus">
+          −
+        </button>
+        <input
+          id="sessions"
+          type="number"
+          inputMode="numeric"
+          min={min}
+          max={max}
+          value={text ?? String(value)}
+          aria-describedby={hint ? 'sessions-hint' : undefined}
+          onChange={(e) => {
+            setText(e.target.value);
+            const n = Number(e.target.value);
+            if (Number.isInteger(n) && n >= min && n <= max) set(n);
+          }}
+          onBlur={() => setText(null)}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: 56,
+            boxSizing: 'border-box',
+            padding: '0 16px',
+            border: '2px solid var(--tp-field)',
+            borderRadius: 12,
+            background: 'var(--tp-surface)',
+            color: 'var(--tp-ink)',
+            fontFamily: 'inherit',
+            fontSize: 22,
+            fontWeight: 700,
+            textAlign: 'center',
+          }}
+          data-testid="sessions-value"
+        />
+        <button type="button" className="step" onClick={() => set(Math.min(max, value + 1))} disabled={value >= max} aria-label={f('more')} data-testid="sessions-plus">
+          +
+        </button>
+      </div>
     </div>
   );
 }
 
-function Tag({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'good' | 'bad' | 'warn' | 'lime' }) {
-  const cls = {
-    muted: 'bg-sunken text-muted',
-    good: 'bg-good-soft text-good',
-    bad: 'bg-bad-soft text-bad',
-    warn: 'bg-warn-soft text-warn',
-    lime: 'bg-lime text-lime-ink',
-  }[tone];
-  return <span className={cx('inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[13px] font-bold', cls)}>{children}</span>;
-}
-
-function Stepper({ value, set, label, min = 1, max = 50 }: { value: number; set: (n: number) => void; label: string; min?: number; max?: number }) {
+function LengthPick({ value, set }: { value: Minutes; set: (m: Minutes) => void }) {
   const { f } = useC();
-  const btn = 'grid h-12 w-12 place-items-center rounded-full border-2 border-ink text-[24px] font-bold disabled:opacity-30';
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 text-[15px] font-bold">{label}</legend>
-      <div className="flex items-center gap-4">
-        <button type="button" className={btn} onClick={() => set(Math.max(min, value - 1))} disabled={value <= min} aria-label={f('fewer')} data-testid="sessions-minus">
-          −
-        </button>
-        <output className="num min-w-[3ch] text-center font-display text-[36px]" aria-live="polite" data-testid="sessions-value">
-          {value}
-        </output>
-        <button type="button" className={btn} onClick={() => set(Math.min(max, value + 1))} disabled={value >= max} aria-label={f('more')} data-testid="sessions-plus">
-          +
-        </button>
-      </div>
-    </fieldset>
+    <div style={{ padding: '24px 24px 0' }}>
+      <fieldset style={fs}>
+        <legend style={{ padding: 0, margin: '0 0 8px', fontSize: 16, fontWeight: 700 }}>{f('length')}</legend>
+        <div style={{ display: 'flex', gap: 10 }}>
+          {([60, 90] as Minutes[]).map((n) => (
+            <label key={n} className="opt opt-box" data-testid={`minutes-${n}`}>
+              <input type="radio" name="len" value={n} checked={value === n} onChange={() => set(n)} />
+              {f('min', { n })}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </div>
   );
 }
 
-function Pills<T extends string | number>({ label, value, options, onPick, testId }: { label: string; value: T | null; options: { v: T; label: string }[]; onPick: (v: T) => void; testId: string }) {
+function Field({ id, label, hint, children, pad = '24px 24px 0' }: { id: string; label: string; hint?: string; children: ReactNode; pad?: string }) {
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 text-[15px] font-bold">{label}</legend>
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={label}>
-        {options.map((o) => (
-          <button
-            key={String(o.v)}
-            type="button"
-            role="radio"
-            aria-checked={value === o.v}
-            onClick={() => onPick(o.v)}
-            data-testid={`${testId}-${o.v}`}
-            className={cx('min-h-11 rounded-full border-2 px-4 text-[15px] font-bold', value === o.v ? 'border-accent bg-accent text-accent-ink' : 'border-line bg-surface hover:border-accent')}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </fieldset>
+    <div style={{ padding: pad }}>
+      <label htmlFor={id} style={{ display: 'block', fontSize: 16, fontWeight: 700, marginBottom: hint ? 2 : 6 }}>
+        {label}
+      </label>
+      {hint && (
+        <p id={`${id}-hint`} style={{ margin: '0 0 8px', fontSize: 15, color: 'var(--tp-muted)' }}>
+          {hint}
+        </p>
+      )}
+      {children}
+    </div>
   );
 }
-
-/** Choose several (children, goal areas). */
-function Picks({ label, hint, chosen, options, toggle, testId, max }: { label: string; hint?: string; chosen: string[]; options: { v: string; label: string }[]; toggle: (v: string) => void; testId: string; max?: number }) {
+const area: CSSProperties = { ...S.input56, height: 'auto', minHeight: 96, padding: '14px 16px', lineHeight: 1.45, resize: 'vertical' };
+function TextArea({ id, label, value, set, max = 300, pad }: { id: string; label: string; value: string; set: (v: string) => void; max?: number; pad?: string }) {
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 text-[15px] font-bold">{label}</legend>
-      {hint && <p className="m-0 mb-1 text-[14px] text-muted">{hint}</p>}
-      <div className="flex flex-wrap gap-2">
-        {options.map((o) => {
-          const on = chosen.includes(o.v);
-          return (
-            <button
-              key={o.v}
-              type="button"
-              aria-pressed={on}
-              disabled={!on && max !== undefined && chosen.length >= max}
-              onClick={() => toggle(o.v)}
-              data-testid={`${testId}-${o.v}`}
-              className={cx('min-h-11 rounded-full border-2 px-4 text-[15px] font-bold disabled:opacity-40', on ? 'border-accent bg-accent text-accent-ink' : 'border-line bg-surface hover:border-accent')}
-            >
-              {on ? '✓ ' : ''}
-              {o.label}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
+    <Field id={id} label={label} pad={pad}>
+      <textarea id={id} rows={3} value={value} maxLength={max} onChange={(e) => set(e.target.value)} style={area} />
+    </Field>
   );
 }
-
-function TextArea({ id, label, value, set, max = 300 }: { id: string; label: string; value: string; set: (v: string) => void; max?: number }) {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-[15px] font-bold">{label}</span>
-      <textarea id={id} className={cx(fieldCls, 'h-auto min-h-24 py-2.5')} rows={3} value={value} maxLength={max} onChange={(e) => set(e.target.value)} />
-    </label>
-  );
-}
-
 function DateField({ id, label, value, set, min, max }: { id: string; label: string; value: string; set: (v: string) => void; min?: string; max?: string }) {
   return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-[15px] font-bold">{label}</span>
-      <input id={id} type="date" className={fieldCls} value={value} min={min} max={max} onChange={(e) => set(e.target.value)} />
-    </label>
+    <Field id={id} label={label}>
+      <input id={id} type="date" value={value} min={min} max={max} onChange={(e) => set(e.target.value)} style={S.input56} />
+    </Field>
   );
 }
 
-function CoachLine({ c }: { c: Pick<CoachCard, 'club' | 'city' | 'verified'> }) {
-  const where = [c.club, c.city].filter(Boolean).join(' · ');
-  return where ? <>{where}</> : null;
+/** Children as cards with a tick box (send a request, accept an invite). */
+function KidPicks({
+  legend,
+  hidden,
+  chosen,
+  options,
+  toggle,
+  testId,
+}: {
+  legend: string;
+  hidden?: boolean;
+  chosen: string[];
+  options: { v: string; label: string }[];
+  toggle: (v: string) => void;
+  testId: string;
+}) {
+  return (
+    <div style={{ padding: '20px 24px 0' }}>
+      <fieldset style={fs}>
+        <legend className={hidden ? 'sr' : undefined} style={hidden ? undefined : { padding: 0, margin: '0 0 10px', fontSize: 16, fontWeight: 700 }}>
+          {legend}
+        </legend>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {options.map((o) => (
+            <label
+              key={o.v}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                padding: '10px 16px',
+                border: '2px solid var(--tp-field)',
+                borderRadius: 14,
+                background: 'var(--tp-surface)',
+                cursor: 'pointer',
+              }}
+              data-testid={`${testId}-${o.v}`}
+            >
+              <input
+                type="checkbox"
+                checked={chosen.includes(o.v)}
+                onChange={() => toggle(o.v)}
+                style={{ position: 'static', opacity: 1, width: 24, height: 24, margin: 0, accentColor: 'var(--tp-accent)', flexShrink: 0 }}
+              />
+              <Avatar name={o.label} size={36} fontSize={17} />
+              <span style={{ fontSize: 18, fontWeight: 700 }}>{o.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
+/** Dark success screen with the lime tick (agreed, accepted, invite done). */
+function BandDone({
+  testId,
+  title,
+  sub,
+  rows,
+  after,
+  children,
+  big = 96,
+  size = 42,
+}: {
+  testId: string;
+  title: string;
+  sub?: ReactNode;
+  rows?: { label: string; value: ReactNode }[];
+  after?: ReactNode;
+  children: ReactNode;
+  big?: number;
+  size?: number;
+}) {
+  return (
+    <Screen band testId={testId}>
+      <Grow />
+      <section role="status" style={{ padding: '24px 24px 0', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <span aria-hidden="true" style={{ width: big, height: big, display: 'grid', placeItems: 'center', borderRadius: 999, background: 'var(--tp-lime)', color: 'var(--tp-lime-ink)' }}>
+          <Icon d={P.check} size={Math.round(big * 0.5)} sw={3} />
+        </span>
+        <h1 style={{ margin: '4px 0 0', fontFamily: S.display, fontSize: size, lineHeight: 1.05, fontWeight: 800, letterSpacing: '-0.01em' }}>{title}</h1>
+        {sub && <p style={{ margin: 0, fontSize: 18, lineHeight: 1.5, color: 'var(--tp-band-soft)' }}>{sub}</p>}
+      </section>
+      {rows && rows.length > 0 && (
+        <dl style={{ margin: '28px 24px 0', padding: '4px 18px', border: '2px solid rgba(201,210,222,0.5)', borderRadius: 16 }} data-testid="band-facts">
+          {rows.map((r, i) => (
+            <div key={r.label} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '14px 0', borderTop: i ? '1px solid rgba(201,210,222,0.3)' : 0 }}>
+              <dt style={{ fontSize: 15, color: 'var(--tp-band-soft)' }}>{r.label}</dt>
+              <dd style={{ margin: 0, fontSize: 17, fontWeight: 700, textAlign: 'end' }}>{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {after}
+      <Grow />
+      <div style={{ padding: '24px 24px 28px', display: 'flex', flexDirection: 'column', gap: 10 }}>{children}</div>
+    </Screen>
+  );
+}
+const limeLink: CSSProperties = { ...centerLink, color: 'var(--tp-lime)', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8 };
+
+/** A yes-or-no sheet over the screen it came from. */
+function Confirm({
+  back,
+  behind,
+  title,
+  text,
+  lines,
+  confirm,
+  keep,
+  onConfirm,
+  testId,
+  children,
+  nav = 'family',
+}: {
+  back: string;
+  behind: ReactNode;
+  title: string;
+  text?: string;
+  lines?: string[];
+  confirm: string;
+  keep?: string;
+  onConfirm: (run: ReturnType<typeof useRun>['run']) => void;
+  testId: string;
+  children?: ReactNode;
+  nav?: 'family' | 'coach';
+}) {
+  const { f } = useC();
+  const r = useRun();
+  const close = useCallback(() => navigate(back), [back]);
+  return (
+    <CScreen testId={`${testId}-page`} nav={nav}>
+      <Back to={back} />
+      {behind}
+      <Grow />
+      <Sheet title={title} onClose={close} testId={testId}>
+        {text && <p style={{ margin: '10px 0 0', fontSize: 17, lineHeight: 1.5, color: 'var(--tp-muted)' }}>{text}</p>}
+        {lines && lines.filter(Boolean).length > 0 && <Dots items={lines.filter(Boolean)} />}
+        {children}
+        {r.error && <ErrorLine style={{ margin: '16px 0 0' }}>{r.error}</ErrorLine>}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 22 }}>
+          <button type="button" style={S.danger} disabled={r.busy} onClick={() => onConfirm(r.run)} data-testid="confirm-yes">
+            {r.busy ? '…' : confirm}
+          </button>
+          <Outline onClick={close} testId="confirm-no">
+            {keep ?? f('cancel')}
+          </Outline>
+        </div>
+      </Sheet>
+    </CScreen>
+  );
 }
 
 /** The session counter both sides see. */
-function Counter({ plan }: { plan: CoachPlan }) {
+function Counter({ plan, children }: { plan: CoachPlan; children?: ReactNode }) {
   const { f, lang } = useC();
   const total = plan.sessions;
   const left = total === null ? null : Math.max(0, total - plan.used);
-  const bits = [
-    left !== null ? f('left', { n: left }) : f('logged', { n: plan.used }),
-    plan.minutes ? f('lengthEach', { n: plan.minutes }) : '',
-    plan.startDate ? f('startedOn', { date: short(lang, plan.startDate) }) : '',
-  ].filter(Boolean);
+  const pct = total ? Math.min(100, (plan.used / Math.max(1, total)) * 100) : 0;
+  const rest = [plan.minutes ? f('lengthEach', { n: plan.minutes }) : '', plan.startDate ? f('startedOn', { date: short(lang, plan.startDate) }) : ''].filter(Boolean);
   return (
-    <div className="mt-4 rounded-2xl border-2 border-line bg-surface p-4" data-testid="session-counter">
-      <p className="m-0 text-[15px] font-bold text-muted">{f('sessions')}</p>
+    <section
+      aria-labelledby="sess-h"
+      style={{ margin: '20px 24px 0', padding: 18, border: '2px solid var(--tp-ink)', borderRadius: 16, background: 'var(--tp-surface)' }}
+      data-testid="session-counter"
+    >
+      <h2 id="sess-h" style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--tp-muted)' }}>
+        {f('sessionsShort')}
+      </h2>
       {total === null ? (
-        <p className="m-0 mt-1 font-display text-[28px] leading-tight" data-testid="counter-used">
+        <p style={{ margin: '6px 0 0', fontFamily: S.display, fontSize: 28, lineHeight: 1.1, fontWeight: 800 }} data-testid="counter-used">
           {f('noCount')}
         </p>
       ) : (
         <>
-          <p className="m-0 mt-1 font-display text-[30px] leading-tight" data-testid="counter-used">
+          <p style={{ margin: '6px 0 0', fontFamily: S.display, fontSize: left === 0 ? 34 : 36, lineHeight: 1.1, fontWeight: 800 }} data-testid="counter-used">
             {left === 0 ? f('allUsed', { n: total }) : f('usedOf', { used: plan.used, total })}
           </p>
-          <div className="mt-3 h-3 overflow-hidden rounded-full bg-sunken" aria-hidden="true">
-            <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (plan.used / Math.max(1, total)) * 100)}%` }} />
+          <div
+            role="progressbar"
+            aria-label={f('usedOf', { used: plan.used, total })}
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={plan.used}
+            style={{ marginTop: 12, height: 12, borderRadius: 999, background: 'var(--tp-avatar)', overflow: 'hidden' }}
+          >
+            <div style={{ width: `${pct}%`, height: '100%', background: 'var(--tp-ink)', borderRadius: 999 }} />
           </div>
         </>
       )}
-      <p className="m-0 mt-2 text-[15px] text-muted" data-testid="counter-sub">
-        {bits.join(' · ')}
-      </p>
-    </div>
+      {left !== 0 && (
+        <p style={{ margin: '10px 0 0', fontSize: 16 }} data-testid="counter-sub">
+          <strong>{left !== null ? f('left', { n: left }) : f('logged', { n: plan.used })}</strong>
+          {rest.length > 0 && ` · ${rest.join(' · ')}`}
+        </p>
+      )}
+      {children}
+    </section>
   );
 }
 
-function History({ plan, coach }: { plan: CoachPlan; coach: string }) {
+function History({ plan, coach, collapsed }: { plan: CoachPlan; coach: string; collapsed?: boolean }) {
   const { f, lang } = useC();
+  // All sessions used: the list folds into one line until "See all".
+  const [open, setAll] = useState(false);
+  const all = open || !collapsed;
+  const counted = plan.history.filter((s) => s.status !== 'cancelled');
+  // Numbered oldest first; the list shows the newest at the top.
+  const num = new Map<number, number>();
+  [...counted].reverse().forEach((s, i) => num.set(s.id, i + 1));
   const n = plan.history.length;
-  const label: Record<SessionStatus, string> = { held: f('held'), no_show: f('noShow'), cancelled: f('cancelledS') };
   return (
-    <>
-      <h2 className="mb-2.5 mt-7 text-[16px] font-bold">{f('history')}</h2>
+    <section aria-labelledby="log-h" style={{ padding: '24px 24px 0' }}>
+      <h2 id="log-h" style={{ ...h2s, margin: collapsed && !all ? '0 0 8px' : '0 0 10px' }}>
+        {f('history')}
+      </h2>
       {n === 0 ? (
-        <p className="m-0 text-[16px] text-muted">{plan.sessions === null ? f('noSessionsYet', { coach }) : f('noHistory')}</p>
+        <p style={{ margin: 0, fontSize: 16, color: 'var(--tp-muted)' }}>{plan.sessions === null ? f('noSessionsYet', { coach }) : f('noHistory')}</p>
+      ) : !all ? (
+        <p style={{ margin: 0, fontSize: 16, color: 'var(--tp-muted)' }} data-testid="history-span">
+          {f('historySpan', { n: counted.length, from: short(lang, plan.history[n - 1].date), to: short(lang, plan.history[0].date) })} ·{' '}
+          <button type="button" onClick={() => setAll(true)} style={{ ...inkLink, padding: '12px 2px', color: 'var(--tp-ink)' }} data-testid="history-all">
+            {f('seeAll')}
+          </button>
+        </p>
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="session-history">
-          {plan.history.map((s, i) => (
-            <li key={s.id} className="flex items-center gap-3 rounded-[14px] border-2 border-line bg-surface px-4 py-3" data-testid={`session-${s.status}`}>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[16px] font-bold">
-                  {f('sessionN', { n: n - i })} · {short(lang, s.date)}
+        <ul style={{ ...cardLine, listStyle: 'none', margin: 0, padding: 0 }} data-testid="session-history">
+          {plan.history.map((s, i) => {
+            const cancelled = s.status === 'cancelled';
+            const tone = s.status === 'held' ? 'var(--tp-good)' : s.status === 'no_show' ? 'var(--tp-bad)' : 'var(--tp-muted)';
+            const what = s.status === 'held' ? f('held') : s.status === 'no_show' ? f('noShow') : f('cancelledBy', { coach });
+            return (
+              <li key={s.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '14px 16px', borderTop: i ? '1px solid var(--tp-line)' : 0 }} data-testid={`session-${s.status}`}>
+                <span style={{ width: 52, flexShrink: 0, fontSize: 15, color: 'var(--tp-muted)', paddingTop: 1 }}>{short(lang, s.date)}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontSize: 16, fontWeight: 700 }}>
+                    {cancelled ? f('notCountedT') : f('sessionN', { n: num.get(s.id) ?? 0 })} · <span style={{ color: tone }}>{what}</span>
+                  </span>
+                  <span style={{ display: 'block', fontSize: 15, color: 'var(--tp-muted)', overflowWrap: 'anywhere' }}>
+                    {s.status === 'held' ? s.note || f('counted') : [cancelled ? f('notCounted') : f('counted'), s.note].filter(Boolean).join(' · ')}
+                  </span>
                 </span>
-                {s.note && <span className="block text-[14px] text-muted [overflow-wrap:anywhere]">{s.note}</span>}
-              </span>
-              <span className="flex flex-col items-end gap-1">
-                <Tag tone={s.status === 'held' ? 'good' : s.status === 'no_show' ? 'warn' : 'muted'}>{label[s.status]}</Tag>
-                <span className="text-[13px] text-muted">{s.status === 'cancelled' ? f('notCounted') : f('counted')}</span>
-              </span>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
-    </>
+    </section>
   );
 }
 
-function GoalView({ plan }: { plan: CoachPlan }) {
+function GoalCard({ plan, setBy }: { plan: CoachPlan; setBy?: string }) {
   const { f } = useC();
   const g = plan.goal;
   if (!g) return null;
   return (
-    <div className="mt-3 rounded-2xl border-2 border-line bg-surface p-4" data-testid="goal-view">
+    <div style={{ ...cardLine, padding: 16 }} data-testid="goal-view">
       {g.areas.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+        <p style={{ margin: 0, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {g.areas.map((a) => (
-            <Tag key={a} tone="lime">
+            <span key={a} style={{ ...chip, background: 'var(--tp-lime)', color: 'var(--tp-lime-ink)' }}>
               {f(`a_${a}` as CoachKey)}
-            </Tag>
+            </span>
           ))}
-        </div>
+        </p>
       )}
-      {g.target && <p className="m-0 mt-2 text-[17px] font-bold [overflow-wrap:anywhere]">{g.target}</p>}
-      {g.note && <p className="m-0 mt-1 whitespace-pre-line text-[15px] text-muted [overflow-wrap:anywhere]">{g.note}</p>}
+      {g.target && <p style={{ margin: g.areas.length ? '12px 0 0' : 0, fontSize: 17, fontWeight: 700, overflowWrap: 'anywhere' }}>{g.target}</p>}
+      {g.note && <p style={{ margin: '4px 0 0', fontSize: 15, color: 'var(--tp-muted)', whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{g.note}</p>}
+      {setBy && <p style={{ margin: '10px 0 0', fontSize: 14, color: 'var(--tp-muted)' }}>{setBy}</p>}
     </div>
   );
 }
 
-/** A yes-or-no question before a change. */
-function Confirm({ back, title, lines, confirm, onConfirm, testId, children }: { back: string; title: string; lines: string[]; confirm: string; onConfirm: (run: ReturnType<typeof useRun>['run']) => void; testId: string; children?: ReactNode }) {
-  const { f } = useC();
-  const r = useRun();
+/** Coach's letter in a circle and two lines, at the top of a plan. */
+function PlanHead({ eyebrow, name, lime }: { eyebrow: string; name: string; lime?: boolean }) {
   return (
-    <Page testId={testId}>
-      <Back to={back} />
-      <Head title={title} />
-      <ul className="m-0 mt-3 flex list-disc flex-col gap-2 ps-5 text-[17px] leading-normal">
-        {lines.filter(Boolean).map((l) => (
-          <li key={l}>{l}</li>
-        ))}
-      </ul>
-      {children}
-      {r.error && <Alert text={r.error} />}
-      <div className="mt-8 flex flex-col gap-2.5">
-        <button type="button" className={btnDanger} disabled={r.busy} onClick={() => onConfirm(r.run)} data-testid="confirm-yes">
-          {r.busy ? '…' : confirm}
-        </button>
-        <button type="button" className={btnSecondary} onClick={() => navigate(back)} data-testid="confirm-no">
-          {f('cancel')}
-        </button>
+    <div style={{ padding: '20px 24px 4px', display: 'flex', alignItems: 'center', gap: 14 }}>
+      <Avatar name={name} size={56} fontSize={25} bg={lime ? 'var(--tp-lime)' : 'var(--tp-avatar)'} color={lime ? 'var(--tp-lime-ink)' : 'var(--tp-ink)'} />
+      <div style={{ minWidth: 0 }}>
+        <p style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700, color: 'var(--tp-muted)' }}>{eyebrow}</p>
+        <h1 style={{ margin: 0, fontFamily: S.display, fontSize: 32, lineHeight: 1.1, fontWeight: 800 }} data-testid="plan-name">
+          {name}
+        </h1>
       </div>
-    </Page>
+    </div>
   );
 }
+
+const lengthLabel = (f: ReturnType<typeof coachText>) => f('lengthShort');
 
 /* ═════════ family side ═════════ */
 type FamilyOverview = Extract<CoachingOverview, { side: 'family' }>;
 
-function statusTag(f: ReturnType<typeof coachText>, r: CoachRequest) {
-  if (r.status === 'pending') return <Tag tone="warn">{f('pending')}</Tag>;
-  if (r.status === 'countered') return <Tag tone="lime">{f('changed')}</Tag>;
-  if (r.status === 'declined') return <Tag tone="bad">{f('st_declined')}</Tag>;
-  if (r.status === 'expired') return <Tag>{f('st_expired')}</Tag>;
-  if (r.status === 'cancelled') return <Tag>{f('st_cancelled')}</Tag>;
-  return <Tag tone="good">{f('st_accepted')}</Tag>;
+function statusPill(f: ReturnType<typeof coachText>, r: CoachRequest) {
+  const tone: Record<string, CSSProperties> = {
+    pending: pendingPill,
+    countered: { ...pendingPill, background: 'var(--tp-lime)', color: 'var(--tp-lime-ink)' },
+    declined: { ...pendingPill, background: 'var(--tp-bad-soft)', color: 'var(--tp-bad)' },
+    accepted: { ...pendingPill, background: 'var(--tp-good-soft)', color: 'var(--tp-good)' },
+  };
+  const label = r.status === 'pending' ? f('pending') : r.status === 'countered' ? f('changed') : f(`st_${r.status}` as CoachKey);
+  return <span style={tone[r.status] ?? { ...pendingPill, background: 'var(--tp-chip)' }}>{label}</span>;
 }
+
+function ListRow({ name, sub, aside, onClick, testId, lime, icon }: { name: string; sub: ReactNode; aside?: ReactNode; onClick: () => void; testId: string; lime?: boolean; icon?: ReactNode }) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        data-testid={testId}
+        style={{
+          width: '100%',
+          boxSizing: 'border-box',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          padding: '12px 14px 12px 16px',
+          border: '2px solid var(--tp-card-line)',
+          borderRadius: 14,
+          background: 'var(--tp-surface)',
+          color: 'inherit',
+          fontFamily: 'inherit',
+          textAlign: 'start',
+          cursor: 'pointer',
+        }}
+      >
+        {icon ? (
+          <span aria-hidden="true" style={{ width: 44, height: 44, flexShrink: 0, display: 'grid', placeItems: 'center', borderRadius: 999, background: 'var(--tp-avatar)' }}>
+            <Icon d={icon} size={22} />
+          </span>
+        ) : (
+          <Avatar name={name} size={44} fontSize={19} bg={lime ? 'var(--tp-lime)' : 'var(--tp-avatar)'} color={lime ? 'var(--tp-lime-ink)' : 'var(--tp-ink)'} />
+        )}
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontSize: 17, fontWeight: 700 }}>{name}</span>
+          <span style={{ display: 'block', marginTop: 2, fontSize: 15, color: 'var(--tp-muted)' }}>{sub}</span>
+        </span>
+        {aside}
+        <Icon d={P.next} size={20} sw={2.4} color="var(--tp-muted)" style={{ flexShrink: 0, transform: isFa() ? 'scaleX(-1)' : undefined }} />
+      </button>
+    </li>
+  );
+}
+const listUl: CSSProperties = { listStyle: 'none', margin: 0, padding: '0 24px', display: 'flex', flexDirection: 'column', gap: 10 };
 
 function MyCoaches({ ov }: { ov: FamilyOverview }) {
   const { f } = useC();
@@ -415,77 +750,69 @@ function MyCoaches({ ov }: { ov: FamilyOverview }) {
   // Accepted requests show as plans; cancelled ones aren't worth showing again.
   const reqs = ov.requests.filter((r) => r.status !== 'accepted' && r.status !== 'cancelled');
   return (
-    <Page testId="coaches-page">
-      <Head eyebrow={f('coaches')} title={f('myCoaches')} sub={self ? f('myCoachesSubSelf') : f('myCoachesSub')} />
-      {ov.plans.length === 0 && reqs.length === 0 && <p className="mt-3 text-[16px] text-muted">{f('noCoachYet')}</p>}
+    <CScreen testId="coaches-page">
+      <Back to="dashboard" />
+      <Title eyebrow={f('coaches')} title={f('myCoaches')} lead={self ? f('myCoachesSubSelf') : f('myCoachesSub')} />
+      {ov.plans.length === 0 && reqs.length === 0 && <p style={{ margin: '16px 24px 0', fontSize: 16, color: 'var(--tp-muted)' }}>{f('noCoachYet')}</p>}
       {ov.plans.length > 0 && (
-        <ul className="m-0 mt-4 flex list-none flex-col gap-2.5 p-0" data-testid="coach-plans">
+        <ul style={{ ...listUl, marginTop: 20 }} data-testid="coach-plans">
           {ov.plans.map((p) => (
-            <Row
+            <ListRow
               key={p.id}
               name={p.coach.name}
               sub={[self ? '' : p.playerName, p.sessions === null ? f('logged', { n: p.used }) : f('usedOf', { used: p.used, total: p.sessions })].filter(Boolean).join(' · ')}
               onClick={() => navigate(`coaches-plan-${p.id}`)}
               testId={`coach-plan-${p.id}`}
-              aside={p.openMore ? statusTag(f, p.openMore) : undefined}
+              aside={p.openMore ? statusPill(f, p.openMore) : undefined}
             />
           ))}
         </ul>
       )}
       {reqs.length > 0 && (
         <>
-          <h2 className="mb-2.5 mt-6 text-[16px] font-bold">{f('requests')}</h2>
-          <ul className="m-0 flex list-none flex-col gap-2.5 p-0" data-testid="coach-requests">
+          <h2 style={{ ...h2s, margin: '24px 24px 10px' }}>{f('requests')}</h2>
+          <ul style={listUl} data-testid="coach-requests">
             {reqs.map((r) => (
-              <Row
+              <ListRow
                 key={r.id}
                 name={r.coach.name}
-                sub={self ? f('sessionsN', { n: r.sessions }) : f('forName', { name: r.playerName })}
+                sub={self ? f('sessionsN', { n: r.sessions }) : f('forName', { name: firstName(r.playerName) })}
                 onClick={() => navigate(`coaches-req-${r.id}`)}
                 testId={`coach-req-${r.id}`}
-                aside={statusTag(f, r)}
+                aside={statusPill(f, r)}
               />
             ))}
           </ul>
         </>
       )}
-      <button type="button" className={cx(btnPrimary, 'mt-6')} onClick={() => navigate('coaches-find')} data-testid="coaches-find">
-        {f('findCoach')}
-      </button>
-    </Page>
+      <Grow />
+      <Foot>
+        <Primary onClick={() => navigate('coaches-find')} testId="coaches-find">
+          {f('findCoach')}
+        </Primary>
+      </Foot>
+    </CScreen>
   );
 }
 
-function InviteMyCoach() {
+function useShareApp() {
   const { f } = useC();
   const { toast } = useStore();
   const text = f('inviteMyCoachText', { link: `${window.location.origin}${window.location.pathname}` });
-  return (
-    <div className="mt-6 rounded-2xl border-2 border-dashed border-line p-4" data-testid="invite-my-coach">
-      <p className="m-0 text-[17px] font-bold">{f('notHere')}</p>
-      <p className="m-0 mt-1 text-[15px] text-muted">{f('notHereSub')}</p>
-      <button
-        type="button"
-        className={cx(btnSecondary, 'mt-3')}
-        onClick={() => {
-          if (typeof navigator.share === 'function') void navigator.share({ text }).catch(() => undefined);
-          else
-            void navigator.clipboard
-              .writeText(text)
-              .then(() => toast(f('copied')))
-              .catch(() => toast(f('e_failed'), 'error'));
-        }}
-        data-testid="invite-my-coach-btn"
-      >
-        {f('inviteMyCoach')}
-      </button>
-    </div>
-  );
+  return () => {
+    if (typeof navigator.share === 'function') void navigator.share({ text }).catch(() => undefined);
+    else
+      void navigator.clipboard
+        .writeText(text)
+        .then(() => toast(f('copied')))
+        .catch(() => toast(f('e_failed'), 'error'));
+  };
 }
 
 function Find() {
   const { f } = useC();
   const social = getSocial()!;
+  const share = useShareApp();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<CoachHit[] | null>(null);
   useEffect(() => {
@@ -507,49 +834,102 @@ function Find() {
     };
   }, [q, social]);
   return (
-    <Page testId="coach-find">
+    <CScreen testId="coach-find">
       <Back to="coaches" />
-      <Head title={f('findCoach')} sub={f('findSub')} />
-      <label className="mt-3 flex flex-col gap-1.5">
-        <span className="sr-only">{f('searchLabel')}</span>
-        <input id="coach-search" type="search" className={fieldCls} value={q} onChange={(e) => setQ(e.target.value)} placeholder={f('searchLabel')} autoComplete="off" enterKeyHint="search" />
-      </label>
+      <Title eyebrow={f('coaches')} title={f('findCoach')} lead={hits && hits.length === 0 ? undefined : f('findSub')} />
+      <div style={{ padding: '20px 24px 0' }}>
+        <label htmlFor="coach-search" style={S.label16}>
+          {f('searchLabel')}
+        </label>
+        <div style={{ position: 'relative' }}>
+          <Icon d={SEARCH} size={22} sw={2.4} color="var(--tp-muted)" style={{ position: 'absolute', insetInlineStart: 16, top: 17 }} />
+          <input
+            id="coach-search"
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            autoComplete="off"
+            enterKeyHint="search"
+            style={{ ...S.input56, paddingInlineStart: 48, borderColor: q ? 'var(--tp-ink)' : 'var(--tp-field)' }}
+          />
+        </div>
+      </div>
       {hits && hits.length > 0 && (
         <>
-          <p className="mb-2 mt-4 text-[15px] font-bold text-muted" aria-live="polite">
+          <p role="status" style={{ margin: '16px 24px 10px', fontSize: 15, color: 'var(--tp-muted)' }}>
             {hits.length === 1 ? f('found1') : f('foundN', { n: hits.length })}
           </p>
-          <ul className="m-0 flex list-none flex-col gap-2.5 p-0" data-testid="coach-results">
+          <ul aria-label={f('coaches')} style={listUl} data-testid="coach-results">
             {hits.map((h) => (
               <li key={h.username}>
-                <button type="button" className="flex w-full items-start gap-3 rounded-[14px] border-2 border-line bg-surface px-4 py-3 text-start hover:border-accent" onClick={() => navigate(`coaches-c-${h.username}`)} data-testid="coach-hit">
-                  <Avatar name={h.displayName} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[17px] font-bold">
-                      {h.displayName} {h.verified && <span className="text-good" aria-label="verified">✓</span>}
+                <button
+                  type="button"
+                  onClick={() => navigate(`coaches-c-${h.username}`)}
+                  data-testid="coach-hit"
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    padding: '14px 14px 14px 16px',
+                    border: '2px solid var(--tp-field)',
+                    borderRadius: 16,
+                    background: 'var(--tp-surface)',
+                    color: 'inherit',
+                    fontFamily: 'inherit',
+                    textAlign: 'start',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Avatar name={h.displayName} size={52} fontSize={23} bg="var(--tp-avatar)" color="var(--tp-ink)" />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 18, fontWeight: 700 }}>
+                      {h.displayName} {h.verified && <Icon d={P.check} size={16} sw={3} color="var(--tp-good)" style={{ verticalAlign: '-2px' }} />}
                     </span>
-                    <span className="block text-[15px] text-muted">
-                      <CoachLine c={h} />
-                    </span>
-                    {h.certifications && <span className="block text-[14px] text-muted">{h.certifications}</span>}
+                    {(h.club || h.city) && <span style={{ display: 'block', marginTop: 2, fontSize: 15, color: 'var(--tp-muted)' }}>{[h.club, h.city].filter(Boolean).join(' · ')}</span>}
+                    {certList(h.certifications).length > 0 && (
+                      <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                        {certList(h.certifications).map((c) => (
+                          <span key={c} style={{ display: 'inline-flex', alignItems: 'center', padding: '3px 10px', borderRadius: 999, background: 'var(--tp-chip)', fontSize: 14, fontWeight: 700 }}>
+                            {c}
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </span>
-                  <span className="text-[20px] text-muted rtl:rotate-180" aria-hidden="true">
-                    ›
-                  </span>
+                  <Icon d={P.next} size={20} sw={2.4} color="var(--tp-muted)" style={{ flexShrink: 0, transform: isFa() ? 'scaleX(-1)' : undefined }} />
                 </button>
               </li>
             ))}
           </ul>
         </>
       )}
-      {hits && hits.length === 0 && (
-        <div className="mt-5" data-testid="coach-none">
-          <p className="m-0 text-[19px] font-bold">{f('noneFound')}</p>
-          <p className="m-0 mt-1 text-[16px] text-muted">{f('noneFoundSub')}</p>
-        </div>
+      {hits && hits.length === 0 ? (
+        <>
+          <div role="status" style={{ padding: '40px 24px 0', textAlign: 'center' }} data-testid="coach-none">
+            <Icon d={SEARCH} size={40} sw={2} color="var(--tp-muted)" />
+            <h2 style={{ margin: '12px 0 0', fontSize: 22, fontWeight: 700 }}>{f('noneFound')}</h2>
+            <p style={{ margin: '8px 0 0', fontSize: 16, color: 'var(--tp-muted)' }}>{f('noneFoundSub')}</p>
+          </div>
+          <div style={{ margin: '28px 24px 0', padding: 18, borderRadius: 16, background: 'var(--tp-chip)' }} data-testid="invite-my-coach">
+            <p style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>{f('notHere')}</p>
+            <p style={{ margin: '6px 0 14px', fontSize: 15, color: 'var(--tp-muted)' }}>{f('notHereSub2')}</p>
+            <Outline onClick={share} testId="invite-my-coach-btn">
+              {f('inviteMyCoach')}
+            </Outline>
+          </div>
+        </>
+      ) : (
+        <p style={{ margin: '20px 24px 0', fontSize: 15, lineHeight: 1.45, color: 'var(--tp-muted)' }} data-testid="invite-my-coach">
+          {f('coachNotHere')}{' '}
+          <button type="button" onClick={share} style={{ ...S.textLink, padding: '12px 2px', fontSize: 15 }} data-testid="invite-my-coach-btn">
+            {f('inviteThem')}
+          </button>
+        </p>
       )}
-      <InviteMyCoach />
-    </Page>
+      <Grow />
+    </CScreen>
   );
 }
 
@@ -575,48 +955,62 @@ function Profile({ username }: { username: string }) {
   if (!p) return <Gone back="coaches-find" />;
   const self = isSelf();
   const free = p.players.filter((x) => !x.planId && !x.requestId);
+  const linked = p.players.filter((x) => x.planId || x.requestId);
+  const where = [p.club, p.city].filter(Boolean).join(' · ');
   return (
-    <Page testId="coach-profile">
+    <CScreen testId="coach-profile">
       <Back to="coaches-find" />
-      <div className="mt-2 flex items-center gap-4">
-        <span className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-lime font-display text-[34px] text-lime-ink" aria-hidden="true">
-          {p.name.charAt(0).toUpperCase()}
-        </span>
-        <div className="min-w-0">
-          <p className="m-0 text-[15px] font-bold text-muted">{f('coach')}</p>
-          <h1 className="m-0 font-display text-[30px] leading-tight" data-testid="coach-name">
-            {p.name} {p.verified && <span className="text-[22px] text-good">✓</span>}
-          </h1>
-          <p className="m-0 text-[16px] text-muted">
-            <CoachLine c={p} />
-          </p>
-        </div>
+      <div style={{ padding: 28, paddingInline: 24, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 10, background: 'var(--tp-band)', color: 'var(--tp-band-ink)' }}>
+        <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--tp-band-soft)' }}>{f('coach')}</p>
+        <Avatar name={p.name} size={88} fontSize={40} />
+        <h1 style={{ margin: '4px 0 0', fontFamily: S.display, fontSize: 34, lineHeight: 1.1, fontWeight: 800 }} data-testid="coach-name">
+          {p.name} {p.verified && <Icon d={P.check} size={22} sw={3} color="var(--tp-lime)" />}
+        </h1>
+        {where && <p style={{ margin: 0, fontSize: 16, color: 'var(--tp-band-soft)' }}>{where}</p>}
+        <CertChips text={p.certifications} style={{ justifyContent: 'center' }} />
       </div>
-      {p.players.some((x) => x.planId || x.requestId) && (
-        <ul className="m-0 mt-4 flex list-none flex-col gap-2 p-0">
-          {p.players
-            .filter((x) => x.planId || x.requestId)
-            .map((x) => (
-              <li key={x.id} className="rounded-xl bg-sunken px-3.5 py-2.5 text-[15px] font-bold" data-testid="coach-status">
-                {x.planId ? f('statusCoached', { coach: coachFirst(p), name: firstName(x.name) }) : f('statusPending', { name: firstName(x.name) })}
-              </li>
-            ))}
+      {p.bio && (
+        <section aria-labelledby="about-h" style={{ padding: 24, background: 'var(--tp-surface)' }}>
+          <h2 id="about-h" style={{ ...h2s, margin: '0 0 8px' }}>
+            {f('about')}
+          </h2>
+          <p style={{ margin: 0, fontSize: 17, lineHeight: 1.5, whiteSpace: 'pre-line' }}>{p.bio}</p>
+        </section>
+      )}
+      <Facts rows={coachFacts(p)} />
+      {linked.length > 0 && (
+        <ul style={{ ...listUl, marginTop: 20, gap: 8 }}>
+          {linked.map((x) => (
+            <li
+              key={x.id}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '12px 14px',
+                borderRadius: 12,
+                background: 'var(--tp-chip)',
+                fontSize: 15,
+                fontWeight: 700,
+              }}
+              data-testid="coach-status"
+            >
+              {x.planId ? f('statusCoached', { coach: coachFirst(p), name: firstName(x.name) }) : f('statusPending', { name: firstName(x.name) })}
+            </li>
+          ))}
         </ul>
       )}
-      <Facts
-        rows={[
-          ...(p.certifications ? [{ label: f('coach'), value: p.certifications }] : []),
-          ...(p.yearsCoaching ? [{ label: f('experience'), value: f('years', { n: p.yearsCoaching }) }] : []),
-        ]}
-      />
-      {p.bio && <Note label={f('about')} text={p.bio} />}
+      {free.length === 0 && !self && p.players.length === 0 && <p style={{ margin: '16px 24px 0', fontSize: 15, color: 'var(--tp-muted)' }}>{f('chooseChild')}</p>}
+      <Grow />
       {free.length > 0 && (
-        <button type="button" className={cx(btnPrimary, 'mt-6')} onClick={() => navigate(`coaches-request-${username}`)} data-testid="coach-send-request">
-          {f('sendRequest')}
-        </button>
+        <Foot>
+          <Primary onClick={() => navigate(`coaches-request-${username}`)} testId="coach-send-request">
+            {f('sendRequest')}
+          </Primary>
+        </Foot>
       )}
-      {free.length === 0 && !self && p.players.length === 0 && <p className="mt-4 text-[15px] text-muted">{f('chooseChild')}</p>}
-    </Page>
+    </CScreen>
   );
 }
 
@@ -634,17 +1028,17 @@ function RequestForm({ username }: { username: string }) {
   if (p === undefined) return <Loading />;
   if (!p || free.length === 0) return <Gone back={`coaches-c-${username}`} />;
   const self = isSelf();
-  // One child (or an adult player): no need to choose.
+  // One child (or an adult player): already chosen.
   const chosen = kids ?? (free.length === 1 ? [free[0].id] : []);
   const coach = coachFirst(p);
   const today = localToday();
   const ok = chosen.length > 0 && (!start || start >= today);
   return (
-    <Page testId="coach-request">
+    <CScreen testId="coach-request">
       <Back to={`coaches-c-${username}`} />
-      <Head eyebrow={p.name} title={f('sendTitle')} sub={f('sendSub', { coach })} />
+      <Title eyebrow={p.name} title={f('sendTitle')} lead={f('sendSub', { coach })} />
       <form
-        className="mt-4 flex flex-col gap-6"
+        style={{ display: 'flex', flexDirection: 'column', flexGrow: 1 }}
         onSubmit={(e) => {
           e.preventDefault();
           if (!ok || busy) return;
@@ -654,45 +1048,41 @@ function RequestForm({ username }: { username: string }) {
           );
         }}
       >
-        {!self && free.length > 1 && (
-          <Picks
-            label={f('whichChildren')}
-            chosen={chosen}
-            options={free.map((x) => ({ v: x.id, label: x.name }))}
-            toggle={(v) => setKids(chosen.includes(v) ? chosen.filter((x) => x !== v) : [...chosen, v])}
-            testId="pick-child"
-          />
+        {!self && (
+          <div data-testid={free.length === 1 ? 'request-for' : undefined}>
+            <KidPicks
+              legend={f('whichChildren')}
+              chosen={chosen}
+              options={free.map((x) => ({ v: x.id, label: x.name }))}
+              toggle={(v) => setKids(chosen.includes(v) ? chosen.filter((x) => x !== v) : [...chosen, v])}
+              testId="pick-child"
+            />
+          </div>
         )}
-        {!self && free.length === 1 && (
-          <p className="m-0 rounded-xl bg-sunken px-3.5 py-2.5 text-[16px] font-bold" data-testid="request-for">
-            {f('forName', { name: free[0].name })}
-          </p>
-        )}
-        <div>
-          <Stepper label={f('sessions')} value={sessions} set={setSessions} />
-          <p className="m-0 mt-2 text-[14px] text-muted">{f('sessionsHint', { coach })}</p>
-        </div>
-        <Pills label={f('length')} value={minutes} options={[60, 90].map((n) => ({ v: n as Minutes, label: f('min', { n }) }))} onPick={setMinutes} testId="minutes" />
+        <Stepper label={f('sessions')} hint={f('sessionsHint', { coach })} value={sessions} set={setSessions} />
+        <LengthPick value={minutes} set={setMinutes} />
         <DateField id="start-date" label={f('startDate')} value={start} set={setStart} min={today} max={shiftDay(today, 365)} />
         <TextArea id="request-note" label={f('noteTo', { name: coach })} value={note} set={setNote} />
-        <p className="m-0 rounded-xl bg-sunken p-3.5 text-[15px] leading-normal">{f('privacyLine', { coach })}</p>
-        {!self && free.length > 1 && chosen.length === 0 && <p className="m-0 text-[15px] text-muted">{f('chooseChild')}</p>}
-        {error && <Alert text={error} />}
-        <button type="submit" className={btnPrimary} disabled={!ok || busy} data-testid="request-send">
-          {busy ? '…' : f('sendRequest')}
-        </button>
+        <InfoLine lock>{f('privacyLine', { coach })}</InfoLine>
+        {!self && free.length > 1 && chosen.length === 0 && <ErrorLine testId="choose-child">{f('chooseChild')}</ErrorLine>}
+        {error && <ErrorLine>{error}</ErrorLine>}
+        <Grow />
+        <Foot>
+          <Primary type="submit" disabled={!ok || busy} testId="request-send">
+            {busy ? '…' : f('sendRequest')}
+          </Primary>
+        </Foot>
       </form>
-    </Page>
+    </CScreen>
   );
 }
 
-function askedRows(f: ReturnType<typeof coachText>, lang: string, r: { sessions: number; minutes: number; startDate: string | null }) {
-  return [
-    { label: f('sessions'), value: f('sessionsN', { n: r.sessions }) },
-    { label: f('length'), value: f('min', { n: r.minutes }) },
-    ...(r.startDate ? [{ label: f('startDate'), value: short(lang, r.startDate) }] : []),
-  ];
+function askedChips(f: ReturnType<typeof coachText>, lang: string, r: { sessions: number; minutes: number; startDate: string | null }) {
+  return [f('sessionsN', { n: r.sessions }), f('min', { n: r.minutes }), r.startDate ? f('startsOn', { date: short(lang, r.startDate) }) : ''].filter(Boolean);
 }
+const whereOf = (c: { club: string | null; city: string | null }) => [c.club, c.city].filter(Boolean).join(' · ');
+const agoDays = (iso: string) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / DAY));
+const meFirst = () => getSocial()?.me.firstName ?? '';
 
 function Sent({ ov, id }: { ov: FamilyOverview; id: string }) {
   const { f, lang } = useC();
@@ -701,33 +1091,44 @@ function Sent({ ov, id }: { ov: FamilyOverview; id: string }) {
   const coach = coachFirst(r.coach);
   // Several children asked for at once: one request each.
   const together = ov.requests.filter((x) => x.coach.username === r.coach.username && x.status === 'pending');
+  const sub = [
+    isSelf()
+      ? ''
+      : f('forName', {
+          name: names(
+            lang,
+            together.map((x) => firstName(x.playerName)),
+          ),
+        }),
+    f('expiresIn', { n: daysLeft(r.expiresAt) }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <Done
-      testId="coach-sent"
-      title={f('sentTitle', { coach })}
-      sub={
-        <>
-          {f('sentSub')} <Tag tone="warn">{f('pending')}</Tag>
-        </>
-      }
-    >
-      <Facts
-        testId="sent-facts"
-        rows={[
-          ...(isSelf() ? [] : [{ label: f('player'), value: names(lang, together.map((x) => firstName(x.playerName))) }]),
-          ...askedRows(f, lang, r),
-          { label: f('expires'), value: f('expiresOn', { date: short(lang, r.expiresAt), n: daysLeft(r.expiresAt) }) },
-        ]}
-      />
-      <div className="mt-4 flex flex-col gap-2.5">
-        <button type="button" className={btnPrimary} onClick={() => navigate('dashboard')} data-testid="sent-home">
-          {f('goHome')}
-        </button>
-        <button type="button" className={btnSecondary} onClick={() => navigate(`coaches-cancel-${r.id}`)} data-testid="sent-cancel">
+    <CScreen testId="coach-sent">
+      <Back to="coaches" />
+      <section role="status" style={{ padding: '28px 24px 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <span aria-hidden="true" style={{ width: 80, height: 80, display: 'grid', placeItems: 'center', borderRadius: 999, background: 'var(--tp-lime)', color: 'var(--tp-lime-ink)' }}>
+          <Icon d={P.check} size={40} sw={3} />
+        </span>
+        <h1 style={S.h1}>{f('sentTitle', { coach })}</h1>
+        <p style={{ margin: 0, fontSize: 17, lineHeight: 1.5, color: 'var(--tp-muted)' }}>{f('sentSub')}</p>
+      </section>
+      <div style={{ ...cardLine, borderRadius: 16, margin: '24px 24px 0', padding: 16 }} data-testid="sent-facts">
+        <CoachRow name={r.coach.name} size={48} sub={sub} aside={<Pending />} />
+      </div>
+      <p style={{ margin: '12px 24px 0' }}>
+        <button type="button" onClick={() => navigate(`coaches-cancel-${r.id}`)} style={inkLink} data-testid="sent-cancel">
           {f('cancelRequest')}
         </button>
-      </div>
-    </Done>
+      </p>
+      <Grow />
+      <Foot>
+        <Primary onClick={() => navigate('dashboard')} testId="sent-home">
+          {f('goHome')}
+        </Primary>
+      </Foot>
+    </CScreen>
   );
 }
 
@@ -740,16 +1141,30 @@ function RequestView({ ov, id }: { ov: FamilyOverview; id: string }) {
   if (!r) return <Gone back="coaches" />;
   const coach = coachFirst(r.coach);
   const child = firstName(r.playerName);
+  const self = isSelf();
+  const forWho = self ? r.coach.name : f('requestFor', { name: child });
   if (r.status === 'accepted' && r.planId) {
     const plan = ov.plans.find((p) => p.id === r.planId);
+    const first = plan?.startDate ?? r.counter?.startDate ?? r.startDate;
     return (
-      <Done testId="coach-accepted" title={f('acceptedTitle', { coach })} sub={isSelf() ? undefined : f('agreedSub', { coach, name: child })}>
-        <Note label={f('messageFrom', { name: coach })} text={r.replyNote} />
-        {plan && <Counter plan={plan} />}
-        <button type="button" className={cx(btnPrimary, 'mt-4')} onClick={() => navigate(`coaches-plan-${r.planId}`)} data-testid="see-plan">
-          {f('coachOf', { name: child })}
+      <BandDone
+        testId="coach-accepted"
+        size={40}
+        title={f('acceptedTitle', { coach })}
+        sub={[self ? '' : f('agreedSub', { coach, name: child }), first ? f('firstOn', { date: short(lang, first) }) : ''].filter(Boolean).join(' ')}
+        rows={[
+          ...(plan?.sessions ? [{ label: f('sessionsShort'), value: `${plan.sessions} · ${f('lengthEach', { n: plan.minutes ?? r.minutes })}` }] : []),
+          ...(first ? [{ label: f('firstSession'), value: short(lang, first) }] : []),
+        ]}
+        after={<NoteBand label={f('messageFrom', { name: coach })} text={r.replyNote} />}
+      >
+        <Lime onClick={() => navigate('dashboard')} testId="accepted-home">
+          {f('goHome')}
+        </Lime>
+        <button type="button" style={limeLink} onClick={() => navigate(`coaches-goal-${r.planId}`)} data-testid="see-plan">
+          {f('setGoalFor')}
         </button>
-      </Done>
+      </BandDone>
     );
   }
   if (r.status === 'countered' && r.counter) {
@@ -760,34 +1175,45 @@ function RequestView({ ov, id }: { ov: FamilyOverview; id: string }) {
         from === to ? (
           to
         ) : (
-          <span className="flex flex-wrap items-center justify-end gap-2">
-            <s className="font-normal text-muted">{from}</s>
-            <span>{to}</span>
-            <Tag tone="lime">{f('changed')}</Tag>
+          <span style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+            <span>
+              <span style={{ color: 'var(--tp-muted)', fontWeight: 400 }}>{from}</span> <span aria-hidden="true">→</span>
+              <span className="sr"> {f('changedTo')} </span> <strong>{to}</strong>
+            </span>
+            <Pending>{f('changed')}</Pending>
           </span>
         ),
     });
     return (
-      <Page testId="coach-counter-family">
+      <CScreen testId="coach-counter-family">
         <Back to="coaches" />
-        <Head eyebrow={isSelf() ? r.coach.name : f('forName', { name: r.playerName })} title={f('counterTitle', { coach })} sub={f('counterSub')} />
+        <Title eyebrow={self ? r.coach.name : `${r.coach.name} · ${f('forName', { name: child })}`} title={f('counterTitle', { coach })} lead={f('counterSub')} />
         <Facts
           testId="counter-facts"
+          style={{ marginTop: 20 }}
           rows={[
-            row(f('sessions'), f('sessionsN', { n: r.sessions }), f('sessionsN', { n: c.sessions })),
-            row(f('length'), f('min', { n: r.minutes }), f('min', { n: c.minutes })),
+            row(f('sessionsShort'), String(r.sessions), String(c.sessions)),
+            row(lengthLabel(f), f('min', { n: r.minutes }), f('min', { n: c.minutes })),
             ...(r.startDate || c.startDate ? [row(f('startDate'), r.startDate ? short(lang, r.startDate) : '—', c.startDate ? short(lang, c.startDate) : '—')] : []),
           ]}
         />
-        <Note label={f('noteFrom', { name: coach })} text={c.note} />
-        {error && <Alert text={error} />}
-        <div className="mt-8 flex flex-col gap-2.5">
-          <button type="button" className={btnPrimary} disabled={busy} onClick={() => void run(() => social.answerRequest(r.id, 'accept'), (x) => navigate(`coaches-agreed-${x?.planId ?? ''}`))} data-testid="counter-accept">
+        <NoteBox label={f('noteFrom', { name: coach })} text={c.note} style={{ paddingTop: 24 }} />
+        {error && <ErrorLine>{error}</ErrorLine>}
+        <Grow />
+        <Foot>
+          <Primary
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () => social.answerRequest(r.id, 'accept'),
+                (x) => navigate(`coaches-agreed-${x?.planId ?? ''}`),
+              )
+            }
+            testId="counter-accept"
+          >
             {busy ? '…' : f('acceptChanges')}
-          </button>
-          <button
-            type="button"
-            className={btnSecondary}
+          </Primary>
+          <Outline
             disabled={busy}
             onClick={() =>
               void run(
@@ -798,60 +1224,92 @@ function RequestView({ ov, id }: { ov: FamilyOverview; id: string }) {
                 },
               )
             }
-            data-testid="counter-decline"
+            testId="counter-decline"
           >
             {f('decline')}
-          </button>
-        </div>
-      </Page>
+          </Outline>
+        </Foot>
+      </CScreen>
     );
   }
-  if (r.status === 'declined')
+  if (r.status === 'declined') {
+    const on = r.respondedAt ?? r.createdAt;
     return (
-      <Page testId="coach-declined">
+      <CScreen testId="coach-declined">
         <Back to="coaches" />
-        <Head eyebrow={f('declinedOn', { date: short(lang, r.respondedAt ?? r.createdAt) })} title={f('declinedTitle', { coach, name: isSelf() ? getSocial()!.me.firstName : child })} />
-        <Note label={f('messageFrom', { name: coach })} text={r.replyNote} />
-        <p className="mt-4 text-[16px] text-muted">{f('nothingShared', { coach })}</p>
-        <button type="button" className={cx(btnPrimary, 'mt-6')} onClick={() => navigate('coaches-find')} data-testid="find-another">
-          {f('findAnother')}
-        </button>
-      </Page>
+        <Title eyebrow={forWho} title={f('declinedTitle', { coach, name: self ? meFirst() : child })} />
+        <CoachRow name={r.coach.name} sub={agoDays(on) === 0 ? f('declinedOn', { date: f('today') }) : f('declinedOn', { date: short(lang, on) })} style={{ margin: '20px 24px 0' }} />
+        <NoteBox label={f('messageFrom', { name: coach })} text={r.replyNote} />
+        <InfoLine>{f('nothingShared', { coach })}</InfoLine>
+        <Grow />
+        <Foot>
+          <Primary onClick={() => navigate('coaches-find')} testId="find-another">
+            {f('findAnother')}
+          </Primary>
+          <button type="button" style={centerLink} onClick={() => navigate('dashboard')}>
+            {f('goHome')}
+          </button>
+        </Foot>
+      </CScreen>
     );
+  }
   if (r.status === 'expired' || r.status === 'cancelled')
     return (
-      <Page testId={`coach-${r.status}`}>
+      <CScreen testId={`coach-${r.status}`}>
         <Back to="coaches" />
-        <Head title={r.status === 'expired' ? f('expiredTitle') : f('cancelledTitle')} sub={r.status === 'expired' ? f('expiredSub', { coach }) : undefined} />
-        <Facts rows={askedRows(f, lang, r)} />
-        <div className="mt-6 flex flex-col gap-2.5">
-          <button type="button" className={btnPrimary} onClick={() => navigate(`coaches-c-${r.coach.username}`)} data-testid="send-again">
+        <Title eyebrow={forWho} title={r.status === 'expired' ? f('expiredTitle') : f('cancelledTitle')} />
+        <CoachRow name={r.coach.name} sub={r.status === 'expired' ? f('sentAgoNoAnswer', { ago: agoDays(r.createdAt) ? f('daysAgo', { n: agoDays(r.createdAt) }) : f('today') }) : askedChips(f, lang, r).join(' · ')} style={{ margin: '20px 24px 0' }} />
+        {r.status === 'expired' && <InfoLine>{f('expiredSub', { coach })}</InfoLine>}
+        <Grow />
+        <Foot>
+          <Primary onClick={() => navigate(`coaches-c-${r.coach.username}`)} testId="send-again">
             {f('sendAgain')}
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => navigate('coaches-find')}>
-            {f('findAnother')}
-          </button>
-        </div>
-      </Page>
+          </Primary>
+          <Outline onClick={() => navigate('coaches-find')}>{f('findAnother')}</Outline>
+        </Foot>
+      </CScreen>
     );
   // Pending.
+  const me = getSocial()?.me;
+  // Sent by me (the parent's own name, or the account's name) or by another parent of the family.
+  const mine = !r.requestedByName || [me?.details?.parentName, `${me?.firstName ?? ''} ${me?.lastName ?? ''}`.trim()].includes(r.requestedByName);
   return (
-    <Page testId="coach-pending">
+    <CScreen testId="coach-pending">
       <Back to="coaches" />
-      <Head eyebrow={isSelf() ? r.coach.name : f('forName', { name: r.playerName })} title={f('waitingFor', { coach })} sub={<Tag tone="warn">{f('pending')}</Tag>} />
-      <h2 className="mb-0 mt-5 text-[16px] font-bold">{f('askedFor')}</h2>
+      <Title eyebrow={forWho} title={f('waitingFor', { coach })} lead={f('waitSub')} />
+      <div style={{ ...cardLine, borderRadius: 16, margin: '20px 24px 0', padding: 16 }}>
+        <CoachRow name={r.coach.name} sub={whereOf(r.coach) || undefined} aside={<Pending />} />
+      </div>
+      <section aria-labelledby="asked-h" style={{ padding: '24px 24px 0' }}>
+        <h2 id="asked-h" style={h2s}>
+          {f('askedFor')}
+        </h2>
+        <Chips items={askedChips(f, lang, r)} />
+        {r.note && <p style={{ ...cardLine, margin: '14px 0 0', padding: '14px 16px', fontSize: 16, lineHeight: 1.5, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{r.note}</p>}
+      </section>
       <Facts
         rows={[
-          ...askedRows(f, lang, r),
-          { label: f('sentOn'), value: r.requestedByName ? f('sentBy', { date: short(lang, r.createdAt), name: firstName(r.requestedByName) }) : short(lang, r.createdAt) },
+          { label: f('sentOn'), value: mine ? f('byYou', { date: short(lang, r.createdAt) }) : f('sentBy', { date: short(lang, r.createdAt), name: firstName(r.requestedByName!) }) },
           { label: f('expires'), value: f('expiresOn', { date: short(lang, r.expiresAt), n: daysLeft(r.expiresAt) }) },
         ]}
       />
-      <Note label={f('noteTo', { name: coach }).replace(/\s*\(.*\)$/, '')} text={r.note} />
-      <button type="button" className={cx(btnSecondary, 'mt-6')} onClick={() => navigate(`coaches-cancel-${r.id}`)} data-testid="pending-cancel">
-        {f('cancelRequest')}
-      </button>
-    </Page>
+      <Grow />
+      <div style={{ padding: '16px 24px 28px' }}>
+        <button type="button" style={redLink} onClick={() => navigate(`coaches-cancel-${r.id}`)} data-testid="pending-cancel">
+          {f('cancelRequest')}
+        </button>
+      </div>
+    </CScreen>
+  );
+}
+
+function NoteBand({ label, text }: { label: string; text: string | null | undefined }) {
+  if (!text) return null;
+  return (
+    <section style={{ margin: '16px 24px 0' }} data-testid="coach-note">
+      <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--tp-band-soft)' }}>{label}</p>
+      <p style={{ margin: '4px 0 0', fontSize: 16, lineHeight: 1.5, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{text}</p>
+    </section>
   );
 }
 
@@ -861,20 +1319,24 @@ function CancelRequest({ ov, id }: { ov: FamilyOverview; id: string }) {
   const social = getSocial()!;
   const r = ov.requests.find((x) => x.id === id) ?? ov.plans.map((p) => p.openMore).find((x) => x?.id === id);
   if (!r) return <Gone back="coaches" />;
-  const back = r.kind === 'more' && r.planId ? `coaches-plan-${r.planId}` : `coaches-req-${r.id}`;
+  const more = r.kind === 'more' && r.planId;
+  const back = more ? `coaches-plan-${r.planId}` : `coaches-req-${r.id}`;
+  const coach = coachFirst(r.coach);
   return (
     <Confirm
       back={back}
       testId="coach-cancel"
+      behind={<Title eyebrow={more ? f('coachOf', { name: firstName(r.playerName) }) : f('sentTitle', { coach })} title="" />}
       title={f('cancelTitle')}
-      lines={[f('cancelSub', { coach: coachFirst(r.coach) })]}
+      text={f('cancelSub', { coach })}
       confirm={f('cancelRequest')}
+      keep={f('keepRequest')}
       onConfirm={(run) =>
         void run(
           () => social.cancelRequest(r.id),
           () => {
             toast(f('cancelled'));
-            navigate(r.kind === 'more' && r.planId ? `coaches-plan-${r.planId}` : 'coaches');
+            navigate(more ? `coaches-plan-${r.planId}` : 'coaches');
           },
         )
       }
@@ -887,26 +1349,30 @@ function Agreed({ ov, planId }: { ov: FamilyOverview; planId: string }) {
   const plan = ov.plans.find((p) => p.id === planId);
   if (!plan) return <Gone back="coaches" />;
   const coach = coachFirst(plan.coach);
+  const self = isSelf();
+  const name = self ? meFirst() : firstName(plan.playerName);
   return (
-    <Done testId="coach-agreed" title={f('agreedTitle', { coach })} sub={isSelf() ? undefined : f('agreedSub', { coach, name: firstName(plan.playerName) })}>
-      <Facts
-        rows={[
-          ...(isSelf() ? [] : [{ label: f('player'), value: plan.playerName }]),
-          ...(plan.sessions ? [{ label: f('sessions'), value: f('sessionsN', { n: plan.sessions }) }] : []),
-          ...(plan.minutes ? [{ label: f('length'), value: f('lengthEach', { n: plan.minutes }) }] : []),
-          ...(plan.startDate ? [{ label: f('firstSession'), value: short(lang, plan.startDate) }] : []),
-        ]}
-      />
-      <p className="m-0 text-[15px] text-muted">{f('eachLogged', { coach })}</p>
-      <div className="mt-2 flex flex-col gap-2.5">
-        <button type="button" className={btnPrimary} onClick={() => navigate(`coaches-goal-${plan.id}`)} data-testid="agreed-goal">
-          {f('setGoalFor')}
-        </button>
-        <button type="button" className={btnSecondary} onClick={() => navigate('dashboard')} data-testid="agreed-home">
-          {f('goHome')}
-        </button>
-      </div>
-    </Done>
+    <BandDone
+      testId="coach-agreed"
+      title={f('agreedTitle', { coach })}
+      sub={self ? undefined : f('agreedTold', { coach, name })}
+      rows={[
+        ...(self ? [] : [{ label: f('player'), value: plan.playerName }]),
+        { label: f('coachLabel'), value: plan.coach.name },
+        ...(plan.sessions ? [{ label: f('sessionsShort'), value: String(plan.sessions) }] : []),
+        ...(plan.minutes ? [{ label: lengthLabel(f), value: f('lengthEach', { n: plan.minutes }) }] : []),
+        ...(plan.startDate ? [{ label: f('firstSession'), value: short(lang, plan.startDate) }] : []),
+      ]}
+      after={<p style={{ margin: '16px 24px 0', fontSize: 15, lineHeight: 1.5, color: 'var(--tp-band-soft)' }}>{f('eachLogged', { coach, name })}</p>}
+    >
+      <Lime onClick={() => navigate('dashboard')} testId="agreed-home">
+        {f('goHome')}
+      </Lime>
+      <button type="button" style={limeLink} onClick={() => navigate(`coaches-goal-${plan.id}`)} data-testid="agreed-goal">
+        {f('setGoalFor')}
+        <Icon d={P.next} size={20} sw={2.4} style={{ transform: isFa() ? 'scaleX(-1)' : undefined }} />
+      </button>
+    </BandDone>
   );
 }
 
@@ -921,68 +1387,127 @@ function PlanView({ ov, id }: { ov: FamilyOverview; id: string }) {
   const self = isSelf();
   const more = plan.openMore;
   const allUsed = plan.sessions !== null && plan.used >= plan.sessions;
+  const setBy = plan.goal?.setBy ? f('setByName', { name: firstName(plan.goal.setBy), coach }) : undefined;
   return (
-    <Page testId="coach-plan">
+    <CScreen testId="coach-plan" active="parent">
       <Back to="coaches" />
-      <Head eyebrow={self ? f('coach') : f('coachOf', { name: child })} title={plan.coach.name} sub={<CoachLine c={plan.coach} />} />
-      <Counter plan={plan} />
-      {more?.status === 'pending' && (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-sunken px-3.5 py-3" data-testid="more-pending">
-          <span className="text-[15px] font-bold">{f('moreOpen', { n: more.sessions })}</span>
-          <button type="button" className="min-h-11 text-[15px] font-bold text-link underline" onClick={() => navigate(`coaches-cancel-${more.id}`)} data-testid="more-cancel">
-            {f('cancel')}
-          </button>
-        </div>
-      )}
-      {more?.status === 'countered' && more.counter && (
-        <div className="mt-3 rounded-2xl border-2 border-accent bg-surface p-4" data-testid="more-countered">
-          <p className="m-0 text-[16px] font-bold">{f('moreCountered', { coach, n: more.counter.sessions, asked: more.sessions })}</p>
-          <p className="m-0 mt-1 text-[15px] text-muted">{f('lengthEach', { n: more.counter.minutes })}</p>
-          <Note label={f('noteFrom', { name: coach })} text={more.counter.note} />
-          {error && <Alert text={error} />}
-          <div className="mt-3 flex flex-col gap-2">
-            <button type="button" className={btnPrimary} disabled={busy} onClick={() => void run(() => social.answerRequest(more.id, 'accept'), () => undefined)} data-testid="more-accept">
-              {f('acceptChanges')}
+      <PlanHead eyebrow={self ? f('coach') : f('coachOf', { name: child })} name={plan.coach.name} />
+      <Counter plan={plan}>
+        {!more && allUsed && (
+          <div data-testid="all-used">
+            <p style={{ margin: '12px 0 0', fontSize: 16, lineHeight: 1.45 }}>{self ? f('moreSub', { coach }) : f('keepTraining', { name: child, coach })}</p>
+            <div style={{ marginTop: 14 }}>
+              <Primary onClick={() => navigate(`coaches-more-${plan.id}`)} testId="ask-more">
+                {f('askMore')}
+              </Primary>
+            </div>
+          </div>
+        )}
+        {!more && !allUsed && plan.sessions !== null && (
+          <div style={{ marginTop: 14 }}>
+            <Outline onClick={() => navigate(`coaches-more-${plan.id}`)} testId="ask-more">
+              {f('askMore')}
+            </Outline>
+          </div>
+        )}
+        {more?.status === 'pending' && (
+          <div
+            style={{ marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 14px', borderRadius: 12, background: 'var(--tp-pending)' }}
+            data-testid="more-pending"
+          >
+            <span style={{ fontSize: 15, fontWeight: 700 }}>{f('moreOpen', { n: more.sessions })}</span>
+            <button type="button" style={{ ...inkLink, padding: '6px 2px', fontSize: 15 }} onClick={() => navigate(`coaches-cancel-${more.id}`)} data-testid="more-cancel">
+              {f('cancel')}
             </button>
-            <button type="button" className={btnSecondary} disabled={busy} onClick={() => void run(() => social.answerRequest(more.id, 'decline'), () => undefined)} data-testid="more-decline">
+          </div>
+        )}
+      </Counter>
+      {more?.status === 'countered' && more.counter && (
+        <section
+          aria-labelledby="ctr-h"
+          style={{ margin: '16px 24px 0', padding: 18, border: '2px solid var(--tp-ink)', borderRadius: 16, background: 'var(--tp-surface)' }}
+          data-testid="more-countered"
+        >
+          <h2 id="ctr-h" style={{ margin: 0, fontFamily: S.display, fontSize: 24, lineHeight: 1.15, fontWeight: 800 }}>
+            {f('moreCountered', { coach, n: more.counter.sessions, asked: more.sessions })}
+          </h2>
+          <p style={{ margin: '8px 0 0', fontSize: 16 }}>{f('nothingChanges')}</p>
+          <dl style={{ margin: '14px 0 0', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 12px', fontSize: 16 }}>
+            <dt style={{ color: 'var(--tp-muted)' }}>{f('moreSessionsLabel')}</dt>
+            <dd style={{ margin: 0, fontWeight: 700 }}>
+              {more.counter.sessions !== more.sessions && <s style={{ color: 'var(--tp-muted)', fontWeight: 400 }}>{more.sessions}</s>} {more.counter.sessions !== more.sessions && '→ '}
+              {more.counter.sessions}
+            </dd>
+            <dt style={{ color: 'var(--tp-muted)' }}>{lengthLabel(f)}</dt>
+            <dd style={{ margin: 0, fontWeight: 700 }}>{f('min', { n: more.counter.minutes })}</dd>
+          </dl>
+          {more.counter.note && (
+            <p style={{ margin: '14px 0 0', padding: 12, borderRadius: 10, background: 'var(--tp-bg)', fontSize: 15, lineHeight: 1.45, overflowWrap: 'anywhere' }} data-testid="coach-note">
+              <strong>{coach}:</strong> {more.counter.note}
+            </p>
+          )}
+          {error && <ErrorLine style={{ margin: '12px 0 0' }}>{error}</ErrorLine>}
+          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+            <button
+              type="button"
+              style={accentSmall}
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  () => social.answerRequest(more.id, 'accept'),
+                  () => undefined,
+                )
+              }
+              data-testid="more-accept"
+            >
+              {f('accept')}
+            </button>
+            <button
+              type="button"
+              style={outlineSmall}
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  () => social.answerRequest(more.id, 'decline'),
+                  () => undefined,
+                )
+              }
+              data-testid="more-decline"
+            >
               {f('decline')}
             </button>
           </div>
-        </div>
+        </section>
       )}
-      {!more && allUsed && (
-        <div className="mt-3 rounded-2xl border-2 border-accent bg-surface p-4" data-testid="all-used">
-          <p className="m-0 text-[16px]">{self ? f('moreSub', { coach }) : f('keepTraining', { name: child, coach })}</p>
-          <button type="button" className={cx(btnPrimary, 'mt-3')} onClick={() => navigate(`coaches-more-${plan.id}`)} data-testid="ask-more">
-            {f('askMore')}
-          </button>
-        </div>
-      )}
-      {!more && !allUsed && (
-        <button type="button" className={cx(btnSecondary, 'mt-3')} onClick={() => navigate(`coaches-more-${plan.id}`)} data-testid="ask-more">
-          {f('askMore')}
-        </button>
-      )}
-      <h2 className="mb-0 mt-7 text-[16px] font-bold">{f('goal')}</h2>
       {plan.goal ? (
-        <>
-          <GoalView plan={plan} />
-          <button type="button" className="mt-2 min-h-11 text-[15px] font-bold text-link underline" onClick={() => navigate(`coaches-goal-${plan.id}`)} data-testid="edit-goal">
-            {f('editGoal')}
-          </button>
-        </>
+        <section aria-labelledby="goal-h" style={{ padding: '24px 24px 0' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+            <h2 id="goal-h" style={{ ...h2s, margin: 0 }}>
+              {f('goalFor')}
+            </h2>
+            <button type="button" style={{ ...inkLink, padding: '8px 2px' }} onClick={() => navigate(`coaches-goal-${plan.id}`)} data-testid="edit-goal">
+              {f('change')}
+            </button>
+          </div>
+          <GoalCard plan={plan} setBy={setBy} />
+        </section>
       ) : (
-        <button type="button" className={cx(btnSecondary, 'mt-3')} onClick={() => navigate(`coaches-goal-${plan.id}`)} data-testid="set-goal">
-          {f('setGoalFor')}
-        </button>
+        !allUsed && (
+          <div style={{ padding: '16px 24px 0' }}>
+            <button type="button" style={{ ...inkLink, padding: '8px 2px' }} onClick={() => navigate(`coaches-goal-${plan.id}`)} data-testid="set-goal">
+              {f('setGoalFor')}
+            </button>
+          </div>
+        )
       )}
-      <History plan={plan} coach={coach} />
-      <div className="mt-8 text-center">
-        <button type="button" className={linkDanger} onClick={() => navigate(`coaches-remove-${plan.id}`)} data-testid="remove-coach">
+      <History plan={plan} coach={coach} collapsed={allUsed && !more} />
+      <Grow />
+      <div style={{ padding: '16px 24px 28px' }}>
+        <button type="button" style={redLink} onClick={() => navigate(`coaches-remove-${plan.id}`)} data-testid="remove-coach">
           {self ? f('removeBtn', { coach }) : f('removeCoach', { coach, name: child })}
         </button>
       </div>
-    </Page>
+    </CScreen>
   );
 }
 
@@ -997,12 +1522,13 @@ function MoreForm({ ov, planId }: { ov: FamilyOverview; planId: string }) {
   const { busy, error, run } = useRun();
   if (!plan) return <Gone back="coaches" />;
   const coach = coachFirst(plan.coach);
+  const self = isSelf();
   return (
-    <Page testId="coach-more">
+    <CScreen testId="coach-more" active="parent">
       <Back to={`coaches-plan-${plan.id}`} />
-      <Head eyebrow={plan.coach.name} title={f('moreTitle')} sub={f('moreSub', { coach })} />
+      <Title eyebrow={self ? plan.coach.name : f('withCoach', { name: firstName(plan.playerName), coach })} title={f('moreTitle')} lead={f('moreSub', { coach })} />
       <form
-        className="mt-4 flex flex-col gap-6"
+        style={{ display: 'flex', flexDirection: 'column', flexGrow: 1 }}
         onSubmit={(e) => {
           e.preventDefault();
           if (busy) return;
@@ -1015,18 +1541,18 @@ function MoreForm({ ov, planId }: { ov: FamilyOverview; planId: string }) {
           );
         }}
       >
-        <div>
-          <Stepper label={f('howMany')} value={sessions} set={setSessions} />
-          <p className="m-0 mt-2 text-[14px] text-muted">{isSelf() ? f('sessionsHint', { coach }) : f('addedToPlan', { name: firstName(plan.playerName), coach })}</p>
-        </div>
-        <Pills label={f('length')} value={minutes} options={[60, 90].map((n) => ({ v: n as Minutes, label: f('min', { n }) }))} onPick={setMinutes} testId="minutes" />
-        <TextArea id="more-note" label={f('noteTo', { name: coach })} value={note} set={setNote} />
-        {error && <Alert text={error} />}
-        <button type="submit" className={btnPrimary} disabled={busy} data-testid="more-send">
-          {busy ? '…' : f('sendTo', { name: coach })}
-        </button>
+        <Stepper label={f('howMany')} hint={self ? f('sessionsHint', { coach }) : f('addedToPlan', { name: firstName(plan.playerName), coach })} value={sessions} set={setSessions} />
+        <LengthPick value={minutes} set={setMinutes} />
+        <TextArea id="more-note" label={f('noteTo', { name: coach })} value={note} set={setNote} pad="20px 24px 0" />
+        {error && <ErrorLine>{error}</ErrorLine>}
+        <Grow />
+        <Foot>
+          <Primary type="submit" disabled={busy} testId="more-send">
+            {busy ? '…' : f('sendTo', { name: coach })}
+          </Primary>
+        </Foot>
       </form>
-    </Page>
+    </CScreen>
   );
 }
 
@@ -1041,13 +1567,20 @@ function GoalForm({ ov, planId }: { ov: FamilyOverview; planId: string }) {
   const { busy, error, run } = useRun();
   if (!plan) return <Gone back="coaches" />;
   const coach = coachFirst(plan.coach);
+  const self = isSelf();
+  const name = self ? meFirst() : firstName(plan.playerName);
   const ok = areas.length > 0 || !!target.trim() || !!note.trim();
+  const eyebrow = plan.sessions
+    ? f('goalEyebrow', { name: self ? plan.coach.name : name, n: plan.sessions, coach }).replace(/^(.+?) · (\d+) sessions with \1$/, '$2 sessions with $1')
+    : self
+      ? plan.coach.name
+      : f('coachOf', { name });
   return (
-    <Page testId="coach-goal">
+    <CScreen testId="coach-goal" active="parent">
       <Back to={`coaches-plan-${plan.id}`} />
-      <Head eyebrow={isSelf() ? plan.coach.name : f('coachOf', { name: firstName(plan.playerName) })} title={f('goalTitle')} sub={f('goalSub', { coach })} />
+      <Title eyebrow={eyebrow} title={f('goalTitle')} lead={f('goalSub', { coach })} />
       <form
-        className="mt-4 flex flex-col gap-6"
+        style={{ display: 'flex', flexDirection: 'column', flexGrow: 1 }}
         onSubmit={(e) => {
           e.preventDefault();
           if (!ok || busy) return;
@@ -1060,32 +1593,41 @@ function GoalForm({ ov, planId }: { ov: FamilyOverview; planId: string }) {
           );
         }}
       >
-        <Picks
-          label={f('workOn', { name: isSelf() ? getSocial()!.me.firstName : firstName(plan.playerName) })}
-          hint={f('upTo3')}
-          chosen={areas}
-          max={3}
-          options={AREAS.map((a) => ({ v: a, label: f(`a_${a}` as CoachKey) }))}
-          toggle={(v) => setAreas(areas.includes(v) ? areas.filter((x) => x !== v) : [...areas, v])}
-          testId="area"
-        />
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[15px] font-bold">{f('target')}</span>
-          <input id="goal-target" className={fieldCls} value={target} maxLength={80} onChange={(e) => setTarget(e.target.value)} />
-          <span className="text-[14px] text-muted">{f('targetHint')}</span>
-        </label>
+        <div style={{ padding: '24px 24px 0' }}>
+          <fieldset style={fs}>
+            <legend style={{ padding: 0, margin: '0 0 4px', fontSize: 16, fontWeight: 700 }}>{f('workOn', { name })}</legend>
+            <p style={{ margin: '0 0 10px', fontSize: 15, color: 'var(--tp-muted)' }}>{f('upTo3')}</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {AREAS.map((a) => {
+                const on = areas.includes(a);
+                const off = !on && areas.length >= 3;
+                return (
+                  <label key={a} className="chip" style={off ? { opacity: 0.45, cursor: 'default' } : undefined} data-testid={`area-${a}`}>
+                    <input type="checkbox" checked={on} disabled={off} onChange={() => setAreas(on ? areas.filter((x) => x !== a) : [...areas, a])} />
+                    {on && <Icon d={P.check} size={18} sw={3} />}
+                    {f(`a_${a}` as CoachKey)}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        </div>
+        <Field id="goal-target" label={f('target')} hint={f('targetHint')}>
+          <input id="goal-target" type="text" value={target} maxLength={80} aria-describedby="goal-target-hint" onChange={(e) => setTarget(e.target.value)} style={S.input56} />
+        </Field>
         <TextArea id="goal-note" label={f('anythingElse', { coach })} value={note} set={setNote} />
-        {error && <Alert text={error} />}
-        <div className="flex flex-col gap-2.5">
-          <button type="submit" className={btnPrimary} disabled={!ok || busy} data-testid="goal-save">
+        {error && <ErrorLine>{error}</ErrorLine>}
+        <Grow />
+        <Foot>
+          <Primary type="submit" disabled={!ok || busy} testId="goal-save">
             {busy ? '…' : f('shareWith', { coach })}
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => navigate(`coaches-plan-${plan.id}`)} data-testid="goal-skip">
+          </Primary>
+          <button type="button" style={centerLink} onClick={() => navigate(`coaches-plan-${plan.id}`)} data-testid="goal-skip">
             {f('notNow')}
           </button>
-        </div>
+        </Foot>
       </form>
-    </Page>
+    </CScreen>
   );
 }
 
@@ -1096,17 +1638,16 @@ function RemoveCoach({ ov, planId }: { ov: FamilyOverview; planId: string }) {
   const plan = ov.plans.find((p) => p.id === planId);
   if (!plan) return <Gone back="coaches" />;
   const coach = coachFirst(plan.coach);
-  const name = isSelf() ? getSocial()!.me.firstName : firstName(plan.playerName);
+  const self = isSelf();
+  const name = self ? meFirst() : firstName(plan.playerName);
   return (
     <Confirm
       back={`coaches-plan-${plan.id}`}
       testId="coach-remove"
+      behind={<Title eyebrow={self ? f('coach') : f('coachOf', { name })} title="" />}
       title={f('removeTitle', { coach, name })}
-      lines={[
-        f('removeText', { coach, name }),
-        plan.sessions !== null && plan.sessions > plan.used ? f('removeUsed', { used: plan.used, total: plan.sessions, left: plan.sessions - plan.used }) : '',
-        f('removeKeep', { name }),
-      ]}
+      text={f('removeText', { coach, name })}
+      lines={[plan.sessions !== null && plan.sessions > plan.used ? f('removeUsed', { used: plan.used, total: plan.sessions, left: plan.sessions - plan.used }) : '', f('removeKeep', { name })]}
       confirm={f('removeBtn', { coach })}
       onConfirm={(run) =>
         void run(
@@ -1126,14 +1667,25 @@ export function CoachesPage({ param }: { param: string }) {
   const ov = useCoaching(param);
   if (param === 'find') return <Find />;
   const [, kind, rest = ''] = /^([a-z]+)(?:-(.+))?$/.exec(param) ?? [];
-  if (kind === 'c') return <Fragment key={param}><Profile username={rest} /></Fragment>;
-  if (kind === 'request') return <Fragment key={param}><RequestForm username={rest} /></Fragment>;
+  if (kind === 'c')
+    return (
+      <Fragment key={param}>
+        <Profile username={rest} />
+      </Fragment>
+    );
+  if (kind === 'request')
+    return (
+      <Fragment key={param}>
+        <RequestForm username={rest} />
+      </Fragment>
+    );
   if (ov === undefined) return <Loading />;
   if (!ov || ov.side !== 'family')
     return (
-      <Page testId="coaches-wrong-side">
-        <p className="mt-8 text-[17px] text-muted">{f('wrongSide')}</p>
-      </Page>
+      <CScreen testId="coaches-wrong-side" nav={false}>
+        <Back to="dashboard" />
+        <p style={{ margin: '32px 24px', fontSize: 17, color: 'var(--tp-muted)' }}>{f('wrongSide')}</p>
+      </CScreen>
     );
   let page: ReactNode;
   switch (kind) {
@@ -1171,57 +1723,81 @@ export function CoachesPage({ param }: { param: string }) {
 /* ═════════ coach side ═════════ */
 type CoachOverview = Extract<CoachingOverview, { side: 'coach' }>;
 
-function who(f: ReturnType<typeof coachText>, r: CoachRequest) {
-  const age = r.birthYear ? new Date().getFullYear() - r.birthYear : null;
-  const junior = age !== null && age < 18;
-  const group = junior && age !== null ? `${f('junior')} · ${f('ageGroup', { n: Math.max(8, Math.ceil((age + 1) / 2) * 2) })}` : r.byPlayer ? f('adult') : f('junior');
-  const from = r.byPlayer ? f('fromPlayer') : f('fromParent', { name: r.requestedByName ?? '' });
-  return `${group} · ${from}`;
+const ageOf = (birthYear: number | null) => (birthYear ? new Date().getFullYear() - birthYear : null);
+/** "Junior · U14" or "Adult". */
+function groupOf(f: ReturnType<typeof coachText>, birthYear: number | null, byPlayer: boolean) {
+  const age = ageOf(birthYear);
+  if (age !== null && age < 18) return `${f('junior')} · ${f('ageGroup', { n: Math.max(8, Math.ceil((age + 1) / 2) * 2) })}`;
+  if (age === null && !byPlayer) return f('junior');
+  return f('adultShort');
 }
 /** Whom the coach answers: the parent who asked, or the player. */
-const askerName = (r: CoachRequest) => firstName(r.byPlayer ? r.playerName : r.requestedByName ?? r.playerName);
+const askerName = (r: CoachRequest) => firstName(r.byPlayer ? r.playerName : (r.requestedByName ?? r.playerName));
 
-function RequestCard({ r }: { r: CoachRequest }) {
+function RequestCard({ r, plan }: { r: CoachRequest; plan?: CoachPlan }) {
   const { f, lang } = useC();
   const { toast } = useStore();
   const social = getSocial()!;
   const { busy, error, run } = useRun();
-  const summary = [r.kind === 'more' ? f('moreRequest', { n: r.sessions }) : f('sessionsN', { n: r.sessions }), f('min', { n: r.minutes }), r.startDate ? f('startsOn', { date: short(lang, r.startDate) }) : ''].filter(Boolean);
+  const ago = agoDays(r.createdAt);
+  const when = ago === 0 ? f('today') : f('daysAgo', { n: ago });
+  const sub =
+    r.kind === 'more'
+      ? [f('yourPlayer'), plan && plan.sessions !== null ? f('usedOf', { used: plan.used, total: plan.sessions }) : '', r.byPlayer ? '' : f('fromName', { name: r.requestedByName ?? '' })]
+          .filter(Boolean)
+          .join(' · ')
+      : r.byPlayer
+        ? `${f('adult')} · ${when}`
+        : `${f('junior')} · ${f('fromParent', { name: r.requestedByName ?? '' })}`;
+  const chips = r.kind === 'more' ? [f('plusN', { n: r.sessions }), f('min', { n: r.minutes })] : askedChips(f, lang, r);
   return (
-    <li className="rounded-2xl border-2 border-line bg-surface p-4" data-testid="coach-request-card">
-      <div className="flex items-center gap-3">
-        <Avatar name={r.playerName} child />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[18px] font-bold">{r.playerName}</span>
-          <span className="block text-[14px] text-muted">{who(f, r)}</span>
-        </span>
+    <li
+      style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16, border: '2px solid var(--tp-field)', borderRadius: 16, background: 'var(--tp-surface)' }}
+      data-testid="coach-request-card"
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <Avatar name={r.playerName} size={48} fontSize={21} bg={r.kind === 'more' ? 'var(--tp-lime)' : 'var(--tp-avatar)'} color={r.kind === 'more' ? 'var(--tp-lime-ink)' : 'var(--tp-ink)'} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <p style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{r.playerName}</p>
+          <p style={{ margin: '2px 0 0', fontSize: 15, color: 'var(--tp-muted)' }}>{sub}</p>
+        </div>
       </div>
-      <Note label={f('noteFrom', { name: askerName(r) })} text={r.note} />
-      <p className="m-0 mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[15px] font-bold" data-testid="request-summary">
-        {summary.map((s, i) => (
-          <span key={s}>
-            {i > 0 && <span className="me-3 text-line" aria-hidden="true">|</span>}
-            {s}
-          </span>
-        ))}
-      </p>
-      {error && <Alert text={error} />}
-      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      {r.kind === 'more' && <p style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>{f('asksMore')}</p>}
+      {r.note && (
+        <p style={{ margin: 0, padding: 12, borderRadius: 10, background: 'var(--tp-bg)', fontSize: 15, lineHeight: 1.45, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }} data-testid="coach-note">
+          {r.note}
+        </p>
+      )}
+      <Chips items={chips} testId="request-summary" />
+      {error && <ErrorLine style={{ margin: 0 }}>{error}</ErrorLine>}
+      <div style={{ display: 'flex', gap: 8 }}>
         <button
           type="button"
-          className={btnPrimary}
+          style={accentSmall}
           disabled={busy}
-          onClick={() => void run(() => social.answerRequest(r.id, 'accept'), () => toast(f('acceptedToast', { name: firstName(r.playerName) })))}
+          aria-label={`${f('accept')} ${r.playerName}`}
+          onClick={() =>
+            void run(
+              () => social.answerRequest(r.id, 'accept'),
+              () => toast(f('acceptedToast', { name: firstName(r.playerName) })),
+            )
+          }
           data-testid="request-accept"
         >
           {busy ? '…' : f('accept')}
         </button>
-        <button type="button" className={btnSecondary} onClick={() => navigate(`coaching-counter-${r.id}`)} data-testid="request-counter">
+        <button type="button" style={outlineSmall} onClick={() => navigate(`coaching-counter-${r.id}`)} data-testid="request-counter">
           {f('suggestChanges')}
         </button>
       </div>
-      <div className="mt-1 text-center">
-        <button type="button" className={linkDanger} onClick={() => navigate(`coaching-decline-${r.id}`)} data-testid="request-decline">
+      <div style={{ textAlign: 'center' }}>
+        <button
+          type="button"
+          style={{ ...inkLink, padding: '0 12px', minHeight: 44 }}
+          aria-label={`${f('decline')} ${r.playerName}`}
+          onClick={() => navigate(`coaching-decline-${r.id}`)}
+          data-testid="request-decline"
+        >
           {f('decline')}
         </button>
       </div>
@@ -1234,41 +1810,56 @@ function Requests({ ov }: { ov: CoachOverview }) {
   const open = ov.requests.filter((r) => r.status === 'pending');
   const rest = ov.requests.filter((r) => r.status !== 'pending');
   return (
-    <Page testId="coaching-page">
-      <Head eyebrow={f('coach')} title={f('requests')} sub={f('requestsSub')} />
-      {open.length === 0 && <p className="mt-3 text-[16px] text-muted" data-testid="no-requests">{f('noRequests')}</p>}
+    <CScreen testId="coaching-page" nav="coach">
+      <Back to="dashboard" />
+      <Title eyebrow={f('coach')} title={f('requests')} lead={f('requestsSub')} />
+      {open.length === 0 && (
+        <p style={{ margin: '20px 24px 0', fontSize: 16, color: 'var(--tp-muted)' }} data-testid="no-requests">
+          {f('noRequests')}
+        </p>
+      )}
       {open.length > 0 && (
-        <ul className="m-0 mt-4 flex list-none flex-col gap-3 p-0" data-testid="open-requests">
+        <ul aria-label={f('requests')} style={{ listStyle: 'none', margin: 0, padding: '20px 24px 0', display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="open-requests">
           {open.map((r) => (
-            <RequestCard key={r.id} r={r} />
+            <RequestCard key={r.id} r={r} plan={r.planId ? ov.plans.find((p) => p.id === r.planId) : undefined} />
           ))}
         </ul>
       )}
       {rest.length > 0 && (
         <>
-          <h2 className="mb-2.5 mt-7 text-[16px] font-bold">{f('answered')}</h2>
-          <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="answered-requests">
-            {rest.map((r) => (
-              <li key={r.id} className="flex items-center gap-3 rounded-[14px] border-2 border-line bg-surface px-4 py-3" data-testid={`answered-${r.status}`}>
-                <Avatar name={r.playerName} child />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[16px] font-bold">{r.playerName}</span>
-                  <span className="block text-[14px] text-muted">{f(`st_${r.status}` as CoachKey)} · {short(lang, r.respondedAt ?? r.createdAt)}</span>
+          <h2 style={{ ...h2s, margin: '24px 24px 10px' }}>{f('answered')}</h2>
+          <ul style={{ ...cardLine, listStyle: 'none', margin: '0 24px', padding: 0 }} data-testid="answered-requests">
+            {rest.map((r, i) => (
+              <li
+                key={r.id}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 16px', borderTop: i ? '1px solid var(--tp-line)' : 0 }}
+                data-testid={`answered-${r.status}`}
+              >
+                <span style={{ fontSize: 16, fontWeight: 700 }}>{r.playerName}</span>
+                <span style={{ fontSize: 15, color: 'var(--tp-muted)', textAlign: 'end' }}>
+                  {r.status === 'countered' ? f('st_countered') : `${f(`st_${r.status}` as CoachKey)} · ${short(lang, r.respondedAt ?? r.createdAt)}`}
                 </span>
               </li>
             ))}
           </ul>
         </>
       )}
-      <div className="mt-7 flex flex-col gap-2.5">
-        <button type="button" className={btnPrimary} onClick={() => navigate('coaching-invite')} data-testid="coaching-invite">
-          {f('invitePlayers')}
+      <Grow />
+      <Foot>
+        {open.length > 0 ? (
+          <Outline onClick={() => navigate('coaching-invite')} testId="coaching-invite">
+            {f('invitePlayers')}
+          </Outline>
+        ) : (
+          <Primary onClick={() => navigate('coaching-invite')} testId="coaching-invite">
+            {f('invitePlayers')}
+          </Primary>
+        )}
+        <button type="button" style={centerLink} onClick={() => navigate('coaching-players')} data-testid="coaching-players">
+          {f('myPlayers')} ({ov.plans.length})
         </button>
-        <button type="button" className={btnSecondary} onClick={() => navigate('coaching-players')} data-testid="coaching-players">
-          {f('playersN', { n: ov.plans.length })}
-        </button>
-      </div>
-    </Page>
+      </Foot>
+    </CScreen>
   );
 }
 
@@ -1282,17 +1873,23 @@ function CounterForm({ ov, id }: { ov: CoachOverview; id: string }) {
   const [start, setStart] = useState(r?.startDate ?? '');
   const [note, setNote] = useState('');
   const { busy, error, run } = useRun();
-  if (!r) return <Gone back="coaching" />;
+  if (!r) return <Gone back="coaching" nav="coach" />;
   const asker = askerName(r);
   const today = localToday();
   return (
-    <Page testId="coaching-counter">
+    <CScreen testId="coaching-counter" nav="coach">
       <Back to="coaching" />
-      <Head eyebrow={r.playerName} title={f('counterTitleCoach')} sub={f('counterSubCoach', { name: asker })} />
-      <h2 className="mb-0 mt-4 text-[16px] font-bold">{f('theyAskedFor')}</h2>
-      <Facts rows={askedRows(f, lang, r)} />
+      <Title
+        eyebrow={r.byPlayer ? r.playerName : `${r.playerName} · ${f('fromParent', { name: r.requestedByName ?? '' }).replace(/ parent /, ' ')}`}
+        title={f('counterTitleCoach')}
+        lead={f('counterSubCoach', { name: asker })}
+      />
+      <div style={{ margin: '20px 24px 0', padding: '14px 16px', borderRadius: 14, background: 'var(--tp-chip)' }}>
+        <p style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 700 }}>{f('theyAskedFor')}</p>
+        <p style={{ margin: 0, fontSize: 16 }}>{(r.kind === 'more' ? [f('plusN', { n: r.sessions }), f('min', { n: r.minutes })] : askedChips(f, lang, r)).join(' · ')}</p>
+      </div>
       <form
-        className="mt-6 flex flex-col gap-6"
+        style={{ display: 'flex', flexDirection: 'column', flexGrow: 1 }}
         onSubmit={(e) => {
           e.preventDefault();
           if (busy) return;
@@ -1305,16 +1902,19 @@ function CounterForm({ ov, id }: { ov: CoachOverview; id: string }) {
           );
         }}
       >
-        <Stepper label={f('sessions')} value={sessions} set={setSessions} />
-        <Pills label={f('length')} value={minutes} options={[60, 90].map((n) => ({ v: n as Minutes, label: f('min', { n }) }))} onPick={setMinutes} testId="minutes" />
+        <Stepper label={r.kind === 'more' ? f('howMany') : f('sessions')} hint={f('noExpire')} value={sessions} set={setSessions} />
+        <LengthPick value={minutes} set={setMinutes} />
         {r.kind === 'new' && <DateField id="counter-start" label={f('startDate')} value={start} set={setStart} min={shiftDay(today, -1)} max={shiftDay(today, 365)} />}
         <TextArea id="counter-note" label={f('noteTo', { name: asker })} value={note} set={setNote} />
-        {error && <Alert text={error} />}
-        <button type="submit" className={btnPrimary} disabled={busy} data-testid="counter-send">
-          {busy ? '…' : f('sendTo', { name: asker })}
-        </button>
+        {error && <ErrorLine>{error}</ErrorLine>}
+        <Grow />
+        <Foot>
+          <Primary type="submit" disabled={busy} testId="counter-send">
+            {busy ? '…' : f('sendTo', { name: asker })}
+          </Primary>
+        </Foot>
       </form>
-    </Page>
+    </CScreen>
   );
 }
 
@@ -1324,14 +1924,17 @@ function DeclineRequest({ ov, id }: { ov: CoachOverview; id: string }) {
   const social = getSocial()!;
   const [note, setNote] = useState('');
   const r = ov.requests.find((x) => x.id === id && x.status === 'pending');
-  if (!r) return <Gone back="coaching" />;
+  if (!r) return <Gone back="coaching" nav="coach" />;
   const asker = askerName(r);
+  const player = firstName(r.playerName);
   return (
     <Confirm
       back="coaching"
+      nav="coach"
       testId="coaching-decline"
-      title={f('declineTitle', { name: asker })}
-      lines={[]}
+      behind={<Title eyebrow={f('coach')} title={f('requests')} />}
+      title={f('declineTitle', { name: player })}
+      text={r.byPlayer ? f('declineSubSelf', { name: asker }) : f('declineSub', { name: asker, player })}
       confirm={f('declineBtn')}
       onConfirm={(run) =>
         void run(
@@ -1343,8 +1946,11 @@ function DeclineRequest({ ov, id }: { ov: CoachOverview; id: string }) {
         )
       }
     >
-      <div className="mt-2">
-        <TextArea id="decline-note" label={f('declineNote', { name: asker })} value={note} set={setNote} />
+      <div style={{ marginTop: 18 }}>
+        <label htmlFor="decline-note" style={{ ...S.label16 }}>
+          {f('declineNote', { name: asker })}
+        </label>
+        <textarea id="decline-note" rows={3} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} style={area} />
       </div>
     </Confirm>
   );
@@ -1352,27 +1958,40 @@ function DeclineRequest({ ov, id }: { ov: CoachOverview; id: string }) {
 
 function Players({ ov }: { ov: CoachOverview }) {
   const { f } = useC();
+  const inv = ov.invite;
   return (
-    <Page testId="coaching-players-page">
+    <CScreen testId="coaching-players-page" nav="coach">
       <Back to="coaching" />
-      <Head title={f('myPlayers')} />
-      {ov.plans.length === 0 && <p className="mt-3 text-[16px] text-muted">{f('noPlayers')}</p>}
-      <ul className="m-0 mt-3 flex list-none flex-col gap-2.5 p-0" data-testid="coach-players">
+      <Title eyebrow={f('coach')} title={f('myPlayers')} />
+      <h2 style={{ ...h2s, margin: '20px 24px 10px' }}>{f('playersN', { n: ov.plans.length })}</h2>
+      {ov.plans.length === 0 && <p style={{ margin: '0 24px', fontSize: 16, color: 'var(--tp-muted)' }}>{f('noPlayers')}</p>}
+      <ul style={listUl} data-testid="coach-players">
         {ov.plans.map((p) => (
-          <Row
+          <ListRow
             key={p.id}
+            lime
             name={p.playerName}
-            child
-            sub={p.sessions === null ? f('logged', { n: p.used }) : f('usedOf', { used: p.used, total: p.sessions })}
+            sub={[groupOf(f, p.birthYear, false), p.sessions === null ? f('logged', { n: p.used }) : f('usedOf', { used: p.used, total: p.sessions })].join(' · ')}
             onClick={() => navigate(`coaching-player-${p.id}`)}
             testId={`coach-player-${p.id}`}
           />
         ))}
       </ul>
-      <button type="button" className={cx(btnSecondary, 'mt-5')} onClick={() => navigate('coaching-invite')} data-testid="players-invite">
-        {f('invitePlayers')}
-      </button>
-    </Page>
+      {inv && (
+        <>
+          <h2 style={{ ...h2s, margin: '24px 24px 10px' }}>{f('inviteLinkH')}</h2>
+          <ul style={listUl}>
+            <ListRow name={f('yourLink')} icon={P.link} sub={f('expiresIn', { n: daysLeft(inv.expiresAt) })} onClick={() => navigate('coaching-invite')} testId="players-link" />
+          </ul>
+        </>
+      )}
+      <Grow />
+      <Foot>
+        <Primary onClick={() => navigate('coaching-invite')} testId="players-invite">
+          {f('invitePlayers')}
+        </Primary>
+      </Foot>
+    </CScreen>
   );
 }
 
@@ -1386,21 +2005,21 @@ function PlayerPlan({ ov, id }: { ov: CoachOverview; id: string }) {
   const [note, setNote] = useState('');
   const { busy, error, run } = useRun();
   const plan = ov.plans.find((p) => p.id === id);
-  if (!plan) return <Gone back="coaching-players" />;
+  if (!plan) return <Gone back="coaching-players" nav="coach" />;
   const full = plan.sessions !== null && plan.used >= plan.sessions && status !== 'cancelled';
   return (
-    <Page testId="coaching-player">
+    <CScreen testId="coaching-player" nav="coach">
       <Back to="coaching-players" />
-      <Head eyebrow={f('myPlayers')} title={plan.playerName} />
+      <PlanHead eyebrow={plan.sessions ? f('planN', { n: plan.sessions }) : f('myPlayers')} name={plan.playerName} lime />
       <Counter plan={plan} />
       {plan.goal && (
-        <>
-          <h2 className="mb-0 mt-6 text-[16px] font-bold">{f('goalFromFamily')}</h2>
-          <GoalView plan={plan} />
-        </>
+        <section style={{ padding: '24px 24px 0' }}>
+          <h2 style={h2s}>{f('goalFromFamily')}</h2>
+          <GoalCard plan={plan} />
+        </section>
       )}
       <form
-        className="mt-6 flex flex-col gap-5 rounded-2xl border-2 border-line bg-surface p-4"
+        style={{ margin: '24px 24px 0', padding: '0 0 20px', border: '2px solid var(--tp-card-line)', borderRadius: 16, background: 'var(--tp-surface)' }}
         onSubmit={(e) => {
           e.preventDefault();
           if (busy || full) return;
@@ -1414,37 +2033,47 @@ function PlayerPlan({ ov, id }: { ov: CoachOverview; id: string }) {
         }}
         data-testid="log-form"
       >
-        <h2 className="m-0 text-[18px] font-bold">{f('logSession')}</h2>
-        <DateField id="log-date" label={f('date')} value={date} set={setDate} min={shiftDay(today, -60)} max={shiftDay(today, 1)} />
-        <Pills
-          label={f('whatHappened')}
-          value={status}
-          options={[
-            { v: 'held' as SessionStatus, label: f('held') },
-            { v: 'no_show' as SessionStatus, label: f('noShow') },
-            { v: 'cancelled' as SessionStatus, label: f('cancelledS') },
-          ]}
-          onPick={setStatus}
-          testId="log-status"
-        />
-        <p className="m-0 -mt-2 text-[14px] text-muted">{status === 'cancelled' ? f('notCounted') : f('counted')}</p>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[15px] font-bold">{f('note')}</span>
-          <input id="log-note" className={fieldCls} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
-        </label>
-        {full && <p className="m-0 rounded-xl bg-warn-soft p-3 text-[15px] font-bold text-warn" data-testid="log-full">{f('e_no_sessions_left')}</p>}
-        {error && <Alert text={error} />}
-        <button type="submit" className={btnPrimary} disabled={busy || full || !date} data-testid="log-save">
-          {busy ? '…' : f('logBtn')}
-        </button>
+        <h2 style={{ ...S.h2, padding: '18px 16px 0' }}>{f('logSession')}</h2>
+        <Field id="log-date" label={f('date')} pad="16px 16px 0">
+          <input id="log-date" type="date" value={date} min={shiftDay(today, -60)} max={shiftDay(today, 1)} onChange={(e) => setDate(e.target.value)} style={S.input56} />
+        </Field>
+        <div style={{ padding: '20px 16px 0' }}>
+          <fieldset style={fs}>
+            <legend style={{ padding: 0, margin: '0 0 8px', fontSize: 16, fontWeight: 700 }}>{f('whatHappened')}</legend>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {(['held', 'no_show', 'cancelled'] as SessionStatus[]).map((s) => (
+                <label key={s} className="opt opt-box" style={{ fontSize: 15, padding: '0 6px', textAlign: 'center' }} data-testid={`log-status-${s}`}>
+                  <input type="radio" name="st" checked={status === s} onChange={() => setStatus(s)} />
+                  {s === 'held' ? f('held') : s === 'no_show' ? f('noShow') : f('cancelledS')}
+                </label>
+              ))}
+            </div>
+            <p style={{ margin: '8px 0 0', fontSize: 14, color: 'var(--tp-muted)' }}>{status === 'cancelled' ? f('notCounted') : f('counted')}</p>
+          </fieldset>
+        </div>
+        <Field id="log-note" label={f('note')} pad="20px 16px 0">
+          <input id="log-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} style={S.input56} />
+        </Field>
+        {full && (
+          <p style={{ margin: '16px 16px 0', padding: 12, borderRadius: 12, background: 'var(--tp-pending)', fontSize: 15, fontWeight: 700 }} data-testid="log-full">
+            {f('e_no_sessions_left')}
+          </p>
+        )}
+        {error && <ErrorLine style={{ margin: '16px 16px 0' }}>{error}</ErrorLine>}
+        <div style={{ padding: '20px 16px 0' }}>
+          <Primary type="submit" disabled={busy || full || !date} testId="log-save">
+            {busy ? '…' : f('logBtn')}
+          </Primary>
+        </div>
       </form>
       <History plan={plan} coach={coachFirst(plan.coach)} />
-      <div className="mt-8 text-center">
-        <button type="button" className={linkDanger} onClick={() => navigate(`coaching-stop-${plan.id}`)} data-testid="stop-coaching">
+      <Grow />
+      <div style={{ padding: '16px 24px 28px' }}>
+        <button type="button" style={redLink} onClick={() => navigate(`coaching-stop-${plan.id}`)} data-testid="stop-coaching">
           {f('stopCoaching', { name: firstName(plan.playerName) })}
         </button>
       </div>
-    </Page>
+    </CScreen>
   );
 }
 
@@ -1452,29 +2081,43 @@ function StopCoaching({ ov, id }: { ov: CoachOverview; id: string }) {
   const { f } = useC();
   const social = getSocial()!;
   const plan = ov.plans.find((p) => p.id === id);
-  if (!plan) return <Gone back="coaching-players" />;
+  if (!plan) return <Gone back="coaching-players" nav="coach" />;
   const name = firstName(plan.playerName);
+  // Who is told: the parent who asked (from the request), else the player.
+  const req = ov.requests.find((r) => r.planId === plan.id && r.kind === 'new');
+  const family = req && !req.byPlayer && req.requestedByName ? firstName(req.requestedByName) : '';
   return (
     <Confirm
       back={`coaching-player-${plan.id}`}
+      nav="coach"
       testId="coaching-stop"
+      behind={<PlanHead eyebrow={plan.sessions ? f('planN', { n: plan.sessions }) : f('myPlayers')} name={plan.playerName} lime />}
       title={f('stopTitle', { name })}
-      lines={[f('stopText', { name })]}
+      text={f('stopText2', { name })}
+      lines={[
+        plan.sessions !== null && plan.sessions > plan.used ? f('stopUsed', { used: plan.used, total: plan.sessions, left: plan.sessions - plan.used }) : '',
+        family ? f('stopFamily', { name: family, player: name }) : f('stopFamilySelf'),
+      ]}
       confirm={f('stopBtn')}
-      onConfirm={(run) => void run(() => social.endPlan(plan.id), () => navigate('coaching-players'))}
+      onConfirm={(run) =>
+        void run(
+          () => social.endPlan(plan.id),
+          () => navigate('coaching-players'),
+        )
+      }
     />
   );
 }
 
 /** The invite link drawn as a QR code (dark modules as one path, with the quiet zone). */
-export function QrCode({ text, label }: { text: string; label: string }) {
+function QrCode({ text, label }: { text: string; label: string }) {
   const m = useMemo(() => qrMatrix(text), [text]);
   if (!m) return null;
   const n = m.length + 8;
   let d = '';
   m.forEach((row, r) => row.forEach((on, c) => on && (d += `M${c + 4} ${r + 4}h1v1h-1z`)));
   return (
-    <svg viewBox={`0 0 ${n} ${n}`} className="h-auto w-full max-w-[260px]" role="img" aria-label={label} shapeRendering="crispEdges" data-testid="invite-qr" data-size={m.length}>
+    <svg viewBox={`0 0 ${n} ${n}`} width={196} height={196} role="img" aria-label={label} shapeRendering="crispEdges" data-testid="invite-qr" data-size={m.length}>
       <rect width={n} height={n} fill="#fff" />
       <path d={d} fill="#0B1B2E" />
     </svg>
@@ -1482,81 +2125,110 @@ export function QrCode({ text, label }: { text: string; label: string }) {
 }
 
 function CoachInvite({ ov }: { ov: CoachOverview }) {
-  const { f, lang } = useC();
+  const { f } = useC();
   const { toast } = useStore();
   const social = getSocial()!;
   const { busy, error, run } = useRun();
   const [copied, setCopied] = useState(false);
   const inv = ov.invite;
   const url = inv ? link(`cinvite-${inv.token}`) : '';
-  const make = () => void run(() => social.coachNewInvite(), () => setCopied(false));
+  const make = () =>
+    void run(
+      () => social.coachNewInvite(),
+      () => setCopied(false),
+    );
+  const copy = () =>
+    void navigator.clipboard
+      .writeText(url)
+      .then(() => {
+        setCopied(true);
+        toast(f('copied'));
+      })
+      .catch(() => toast(f('e_failed'), 'error'));
+  // Share sheet where the phone has one, otherwise the link is copied.
+  const share = () => (typeof navigator.share === 'function' ? void navigator.share({ text: f('shareText', { link: url }) }).catch(() => undefined) : copy());
   return (
-    <Page testId="coaching-invite-page">
+    <CScreen testId="coaching-invite-page" nav="coach">
       <Back to="coaching" />
-      <Head title={f('inviteTitle')} sub={f('inviteSub')} />
+      <Title eyebrow={f('coach')} title={f('inviteTitle')} lead={f('inviteSub')} />
       {!inv ? (
         <>
-          <p className="mt-4 text-[16px] text-muted">{f('noLink')}</p>
-          {error && <Alert text={error} />}
-          <button type="button" className={cx(btnPrimary, 'mt-5')} disabled={busy} onClick={make} data-testid="cinvite-make">
-            {busy ? '…' : f('makeLink')}
-          </button>
+          <p style={{ margin: '20px 24px 0', fontSize: 16, lineHeight: 1.5, color: 'var(--tp-muted)' }}>{f('noLink')}</p>
+          {error && <ErrorLine>{error}</ErrorLine>}
+          <div style={{ padding: '20px 24px 0' }}>
+            <Primary disabled={busy} onClick={make} testId="cinvite-make">
+              {busy ? '…' : f('makeLink')}
+            </Primary>
+          </div>
         </>
       ) : (
         <>
-          <div className="mt-5 flex flex-col items-center gap-2 rounded-2xl border-2 border-line bg-surface p-5 text-center">
-            <p className="m-0 text-[17px] font-bold">{f('scan')}</p>
+          <section
+            aria-labelledby="qr-h"
+            style={{
+              margin: '20px 24px 0',
+              padding: 20,
+              border: '2px solid var(--tp-ink)',
+              borderRadius: 16,
+              background: 'var(--tp-surface)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 10,
+              textAlign: 'center',
+            }}
+          >
+            <h2 id="qr-h" style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
+              {f('scan')}
+            </h2>
             <QrCode text={url} label={f('qrAlt')} />
-            <p className="m-0 text-[15px] text-muted">{f('scanSub', { date: short(lang, inv.expiresAt) })}</p>
-          </div>
-          <p className="m-0 mt-4 rounded-xl bg-sunken p-3.5 text-[14px] [overflow-wrap:anywhere]" dir="ltr" data-testid="cinvite-link">
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--tp-muted)' }}>{f('scanSub', { n: daysLeft(inv.expiresAt) })}</p>
+          </section>
+          <p className="sr" dir="ltr" data-testid="cinvite-link">
             {url}
           </p>
-          {error && <Alert text={error} />}
-          <div className="mt-5 flex flex-col gap-2.5">
-            {typeof navigator.share === 'function' && (
-              <button type="button" className={btnPrimary} onClick={() => void navigator.share({ text: f('shareText', { link: url }) }).catch(() => undefined)} data-testid="cinvite-share">
-                {f('shareLink')}
-              </button>
-            )}
-            <button
-              type="button"
-              className={btnSecondary}
-              onClick={() =>
-                void navigator.clipboard
-                  .writeText(url)
-                  .then(() => {
-                    setCopied(true);
-                    toast(f('copied'));
-                  })
-                  .catch(() => toast(f('e_failed'), 'error'))
-              }
-              data-testid="cinvite-copy"
-            >
+          {error && <ErrorLine>{error}</ErrorLine>}
+          <div style={{ padding: '12px 24px 0', display: 'flex', gap: 8 }}>
+            <Primary onClick={share} testId="cinvite-share" style={{ height: 52, fontSize: 17, gap: 8 }}>
+              <Icon d={SHARE} size={20} />
+              {f('shareLink')}
+            </Primary>
+            <Outline onClick={copy} testId="cinvite-copy" style={{ background: 'transparent', gap: 8 }}>
+              <Icon d={P.link} size={20} />
               {copied ? f('copied') : f('copyLink')}
-            </button>
-            <button type="button" className={btnSecondary} onClick={() => navigate('coaching-players')}>
+            </Outline>
+          </div>
+          <p style={{ margin: '24px 24px 0', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+            <button type="button" style={inkLink} onClick={() => navigate('coaching-players')} data-testid="cinvite-players">
               {f('seeMyPlayers')}
             </button>
-            <button type="button" className="mt-2 min-h-12 text-[16px] font-bold text-link underline underline-offset-2" disabled={busy} onClick={make} data-testid="cinvite-new">
-              {f('newLink')} <span className="font-normal text-muted no-underline">{f('newLinkNote')}</span>
+            <button type="button" style={{ ...inkLink, color: 'var(--tp-muted)', fontWeight: 400 }} disabled={busy} onClick={make} data-testid="cinvite-new">
+              {f('newLink')}
             </button>
-          </div>
+          </p>
         </>
       )}
-    </Page>
+      <Grow />
+    </CScreen>
   );
 }
+const SHARE = (
+  <>
+    <path d="M12 15V3M7 8l5-5 5 5" />
+    <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+  </>
+);
 
 export function CoachingPage({ param }: { param: string }) {
   const { f } = useC();
   const ov = useCoaching(param);
-  if (ov === undefined) return <Loading />;
+  if (ov === undefined) return <Loading nav="coach" />;
   if (!ov || ov.side !== 'coach')
     return (
-      <Page testId="coaching-wrong-side">
-        <p className="mt-8 text-[17px] text-muted">{f('wrongSideCoach')}</p>
-      </Page>
+      <CScreen testId="coaching-wrong-side" nav={false}>
+        <Back to="dashboard" />
+        <p style={{ margin: '32px 24px', fontSize: 17, color: 'var(--tp-muted)' }}>{f('wrongSideCoach')}</p>
+      </CScreen>
     );
   const [, kind, rest = ''] = /^([a-z]+)(?:-(.+))?$/.exec(param) ?? [];
   let page: ReactNode;
@@ -1586,25 +2258,12 @@ export function CoachingPage({ param }: { param: string }) {
 }
 
 /* ═════════ coach invite link, signed in ═════════ */
-export function CoachInviteCard({ coach }: { coach: Omit<CoachCard, 'username'> }) {
-  const { f } = useC();
-  return (
-    <div className="flex flex-col gap-4" data-testid="cinvite-card">
-      <span className="grid h-20 w-20 place-items-center rounded-full bg-lime font-display text-[34px] text-lime-ink" aria-hidden="true">
-        {coach.name.charAt(0).toUpperCase()}
-      </span>
-      <Head eyebrow={f('inviteFromCoach')} title={f('trainWith', { coach: coach.name })} sub={<CoachLine c={coach} />} />
-      {coach.certifications && <p className="m-0 text-[16px]">{coach.certifications}</p>}
-      {coach.bio && <p className="m-0 text-[16px] text-muted">{coach.bio}</p>}
-    </div>
-  );
-}
-
 export function CoachInvitePage({ token }: { token: string }) {
   const { f, lang } = useC();
   const social = getSocial();
   const ov = useCoaching(token);
   const [info, setInfo] = useState<CoachInviteInfo | null>(null);
+  const [step, setStep] = useState<'landing' | 'choose'>('landing');
   const [kids, setKids] = useState<string[] | null>(null);
   const [done, setDone] = useState<string[] | null>(null);
   const { busy, error, run } = useRun();
@@ -1619,79 +2278,87 @@ export function CoachInvitePage({ token }: { token: string }) {
     };
   }, [social, token]);
   if (!social) return null;
-  if (!info || ov === undefined) return <Loading />;
-  if (!info.ok || !info.coach)
-    return (
-      <Page testId="cinvite-invalid">
-        <div className="mt-8 flex flex-col gap-4">
-          <span className="grid h-20 w-20 place-items-center rounded-full bg-bad-soft text-[34px] text-bad" aria-hidden="true">
-            !
-          </span>
-          <Head title={f('inviteBad')} sub={f('inviteBadSub')} />
-          <button type="button" className={btnSecondary} onClick={() => navigate('dashboard')}>
-            {f('goHome')}
-          </button>
-        </div>
-      </Page>
-    );
+  if (!info || ov === undefined) return <Loading nav={false} />;
+  if (!info.ok || !info.coach) return <CoachInviteInvalid testId="cinvite-invalid" onFind={() => navigate('coaches-find')} onBack={() => navigate('dashboard')} />;
   const coach = coachFirst(info.coach);
   if (done) {
     const self = isSelf();
     return (
-      <Done testId="cinvite-done" title={self ? f('inviteDoneTitleMe', { coach }) : f('inviteDoneTitle', { coach, names: names(lang, done) })} sub={f('inviteDoneSub')}>
-        <button type="button" className={cx(btnPrimary, 'mt-4')} onClick={() => navigate('coaches')} data-testid="cinvite-see">
+      <BandDone testId="cinvite-done" big={112} size={46} title={self ? f('inviteDoneTitleMe', { coach }) : f('inviteDoneTitle', { coach, names: names(lang, done) })} sub={f('inviteDoneSub')}>
+        <Lime onClick={() => navigate('dashboard')} testId="cinvite-home">
+          {f('goHome')}
+        </Lime>
+        <button type="button" style={limeLink} onClick={() => navigate('coaches')} data-testid="cinvite-see">
           {f('myCoaches')}
         </button>
-        <button type="button" className={btnSecondary} onClick={() => navigate('dashboard')}>
-          {f('goHome')}
-        </button>
-      </Done>
+      </BandDone>
     );
   }
   if (!ov || ov.side !== 'family')
     return (
-      <Page testId="cinvite-coach">
-        <div className="mt-8">
-          <CoachInviteCard coach={info.coach} />
-        </div>
-        <p className="mt-6 rounded-xl bg-sunken p-3.5 text-[16px]">{f('notForCoaches')}</p>
-      </Page>
+      <CoachLanding
+        testId="cinvite-coach"
+        coach={info.coach}
+        onAccept={() => undefined}
+        onLater={() => navigate('dashboard')}
+        busy
+        extra={<p style={{ margin: '10px 0 0', padding: 14, borderRadius: 12, background: 'rgba(201,210,222,0.15)', fontSize: 16 }}>{f('notForCoaches')}</p>}
+      />
     );
   const self = isSelf();
   const players = ov.players;
-  const chosen = kids ?? (players.length === 1 ? [players[0].id] : []);
+  const chosen = kids ?? (players.length === 1 || self ? players.map((p) => p.id) : []);
+  const chosenNames = players.filter((p) => chosen.includes(p.id)).map((p) => firstName(p.name));
   const accept = () =>
     void run(
       () => social.coachInviteAccept(token, chosen),
-      () => setDone(players.filter((p) => chosen.includes(p.id)).map((p) => firstName(p.name))),
+      () => setDone(chosenNames),
+    );
+  // An adult player accepts for themselves; a parent chooses which children next.
+  if (step === 'landing' || self)
+    return (
+      <>
+        <CoachLanding
+          testId="cinvite-landing"
+          coach={info.coach}
+          onAccept={self ? accept : () => setStep('choose')}
+          onLater={() => navigate('dashboard')}
+          busy={busy}
+          accept={self ? f('acceptInvite') : undefined}
+        />
+        {error && (
+          <div className="dk" style={{ position: 'fixed', insetInline: 0, bottom: 150, display: 'flex', justifyContent: 'center' }}>
+            <ErrorLine style={{ margin: 0, padding: '10px 14px', borderRadius: 12, background: 'var(--tp-surface)' }}>{error}</ErrorLine>
+          </div>
+        )}
+      </>
     );
   return (
-    <Page testId="cinvite-landing">
-      <div className="mt-8">
-        <CoachInviteCard coach={info.coach} />
-      </div>
-      {!self && players.length > 0 && (
-        <div className="mt-6">
-          <Picks
-            label={f('whoTrains', { coach })}
-            hint={f('onlyChosen', { coach })}
-            chosen={chosen}
-            options={players.map((p) => ({ v: p.id, label: p.name }))}
-            toggle={(v) => setKids(chosen.includes(v) ? chosen.filter((x) => x !== v) : [...chosen, v])}
-            testId="cinvite-child"
-          />
-        </div>
+    <Screen testId="cinvite-choose">
+      <Top onBack={() => setStep('landing')} />
+      <Title eyebrow={f('inviteFromName', { coach: info.coach.name })} title={f('whoTrains', { coach })} lead={f('onlyChosen', { coach })} />
+      {players.length > 0 ? (
+        <KidPicks
+          legend={f('whichChildren')}
+          hidden
+          chosen={chosen}
+          options={players.map((p) => ({ v: p.id, label: p.name }))}
+          toggle={(v) => setKids(chosen.includes(v) ? chosen.filter((x) => x !== v) : [...chosen, v])}
+          testId="cinvite-child"
+        />
+      ) : (
+        <p style={{ margin: '20px 24px 0', fontSize: 16, color: 'var(--tp-muted)' }}>{f('chooseChild')}</p>
       )}
-      {!self && players.length === 0 && <p className="mt-6 text-[16px] text-muted">{f('chooseChild')}</p>}
-      {error && <Alert text={error} />}
-      <div className="mt-8 flex flex-col gap-2.5">
-        <button type="button" className={btnPrimary} disabled={busy || chosen.length === 0} onClick={accept} data-testid="cinvite-accept">
-          {busy ? '…' : self ? f('acceptForMe') : chosen.length ? f('acceptFor', { names: names(lang, players.filter((p) => chosen.includes(p.id)).map((p) => firstName(p.name))) }) : f('acceptInvite')}
-        </button>
-        <button type="button" className={btnSecondary} onClick={() => navigate('dashboard')} data-testid="cinvite-not-now">
+      {error && <ErrorLine>{error}</ErrorLine>}
+      <Grow />
+      <Footer>
+        <Primary disabled={busy || chosen.length === 0} onClick={accept} testId="cinvite-accept">
+          {busy ? '…' : chosen.length ? f('acceptFor', { names: names(lang, chosenNames) }) : f('acceptInvite')}
+        </Primary>
+        <button type="button" style={centerLink} onClick={() => navigate('dashboard')} data-testid="cinvite-not-now">
           {f('notNow')}
         </button>
-      </div>
-    </Page>
+      </Footer>
+    </Screen>
   );
 }

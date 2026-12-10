@@ -16,6 +16,7 @@ import {
   getSocial,
   loadFamilyEvents,
   type CoachPlan,
+  type CoachRequest,
   type FamilyEvent,
   type FamilyInfo,
   type InviteInfo,
@@ -46,6 +47,7 @@ const W = {
   pro: () => L('Pro', 'حرفه‌ای'),
   proSub: () => L('ATP/WTA, VO2 max, sports test', 'ATP/WTA، VO2 max، تست ورزشی'),
   coaches: () => L('Coaches', 'مربی‌ها'),
+  pending: () => L('Pending', 'در انتظار'),
   noCoach: () => L('No coach yet. Find one', 'هنوز مربی ندارد. پیدا کنید'),
   sections: () => L('Profile sections', 'بخش‌های پروفایل'),
   removeFromFamily: (n: string) => L(`Remove ${n} from your family`, `حذف ${n} از خانواده`),
@@ -337,13 +339,19 @@ function ChildHub({ fam, id }: { fam: FamilyInfo; id: string }) {
   const { toast } = useStore();
   const child = fam.children.find((c) => c.id === id);
   const [plans, setPlans] = useState<CoachPlan[] | null>(null);
+  const [pending, setPending] = useState<CoachRequest[]>([]);
   const [removing, setRemoving] = useState(false);
   const { busy, error, run } = useRun();
   useEffect(() => {
     let live = true;
     social
       .coaching()
-      .then((o) => live && setPlans((o?.plans ?? []).filter((p) => p.playerId === id)))
+      .then((o) => {
+        if (!live) return;
+        setPlans((o?.plans ?? []).filter((p) => p.playerId === id));
+        // Requests still waiting for the coach show as "Mert Aydın · Pending" (design ChildEditPending).
+        setPending(o?.side === 'family' ? o.requests.filter((r) => r.playerId === id && r.kind === 'new' && (r.status === 'pending' || r.status === 'countered')) : []);
+      })
       .catch(() => live && setPlans([]));
     return () => {
       live = false;
@@ -359,8 +367,8 @@ function ChildHub({ fam, id }: { fam: FamilyInfo; id: string }) {
     {
       key: 'coaches',
       title: W.coaches(),
-      sub: plans === null ? '…' : plans.length ? plans.map((p) => p.coach.name).join(', ') : W.noCoach(),
-      to: plans?.length === 1 ? `coaches-plan-${plans[0].id}` : plans?.length ? 'coaches' : 'coaches-find',
+      sub: plans === null ? '…' : plans.length || pending.length ? [...plans.map((p) => p.coach.name), ...pending.map((r) => `${r.coach.name} · ${W.pending()}`)].join(', ') : W.noCoach(),
+      to: plans?.length === 1 && !pending.length ? `coaches-plan-${plans[0].id}` : !plans?.length && pending.length === 1 ? `coaches-req-${pending[0].id}` : plans?.length || pending.length ? 'coaches' : 'coaches-find',
     },
   ];
   return (

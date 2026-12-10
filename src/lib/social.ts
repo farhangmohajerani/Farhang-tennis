@@ -232,6 +232,9 @@ export interface CoachCard {
   certifications: string | null;
   bio: string | null;
   yearsCoaching: string | null;
+  /** coaching-2.sql: "Turkish, English" and "juniors,adults" (missing before that file runs). */
+  languages?: string | null;
+  coaches?: string | null;
 }
 export interface CoachHit {
   username: string;

@@ -391,7 +391,7 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
     const p = profiles.get(cid);
     return p && {
       username: p.username, name: p.display_name, verified: !!p.verified, club: p.details?.club ?? null, city: p.details?.city ?? null,
-      certifications: p.details?.certifications ?? null, bio: p.details?.bio ?? null, yearsCoaching: p.details?.yearsCoaching ?? null,
+      certifications: p.details?.certifications ?? null, bio: p.details?.bio ?? null, yearsCoaching: p.details?.yearsCoaching ?? null, languages: p.details?.languages ?? null, coaches: p.details?.coaches ?? null,
     };
   };
   const coachLog = (u, player, kind) => {

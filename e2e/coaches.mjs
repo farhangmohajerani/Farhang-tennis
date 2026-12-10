@@ -42,11 +42,18 @@ const shot = async (page, name) => {
   if (!SHOTS) return;
   // A full-page picture: the sticky top bar and the fixed bottom bar stay at the top and the end.
   const style = await page.addStyleTag({ content: 'header, nav[aria-label="Main mobile"] { position: static !important; }' });
+  // Full-screen pages: make the window as tall as the page, so the pinned bars sit at the end.
+  const vp = page.viewportSize();
+  const h = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (h > vp.height) await page.setViewportSize({ width: vp.width, height: h });
+  await page.waitForTimeout(150);
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+  await page.setViewportSize(vp);
   await style.evaluate((el) => el.remove());
 };
 const noOverflow = async (page, where) => {
   const w = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (w > 0) console.log('WIDE', await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.left < -1; }).slice(0, 6).map((e) => e.tagName + '.' + (e.getAttribute('data-testid') || '') + ' ' + Math.round(e.getBoundingClientRect().left) + '..' + Math.round(e.getBoundingClientRect().right) + ' ' + (e.textContent || '').slice(0, 30))));
   assert.ok(w <= 0, `${where}: page is ${w}px wider than the screen`);
 };
 const idOf = (email) => mock.users.get(email).id;
@@ -71,7 +78,7 @@ const m = await person();
 await signUp(m, { kind: 'coach', first: 'Mert', last: 'Aksoy', email: 'mert@example.com' });
 const MERT = idOf('mert@example.com');
 Object.assign(mock.profiles.get(MERT), {
-  details: { club: 'Kordon Tennis Club', city: 'Izmir', certifications: 'ITF Level 2', yearsCoaching: '6-10', bio: 'Juniors and footwork.' },
+  details: { club: 'Kordon Tennis Club', city: 'Izmir', certifications: 'ITF Level 2', yearsCoaching: '6-10', bio: 'Juniors and footwork.', languages: 'Turkish, English', coaches: 'juniors,adults' },
   verified: true,
 });
 const v = await person();
@@ -133,6 +140,8 @@ await step('coach profile: club, certifications, experience, about; Send request
   await a.getByTestId('coach-name').getByText('Mert Aksoy').waitFor();
   await a.getByText('6-10 years').waitFor();
   await a.getByText('Juniors and footwork.').waitFor();
+  await a.getByText('Turkish, English').waitFor();
+  await a.getByText('Juniors, Adults').waitFor();
   await shot(a, '04-profile');
   await a.getByTestId('coach-send-request').click();
   await a.getByTestId('coach-request').waitFor();
@@ -141,10 +150,10 @@ await step('coach profile: club, certifications, experience, about; Send request
 await step('request: choose a child, 12 sessions of 90 min, a start date and a note', async () => {
   assert.equal(await a.getByTestId('request-send').isDisabled(), true, 'no child chosen yet');
   await a.getByTestId(`pick-child-${AYLIN}`).click();
-  assert.equal(await a.getByTestId(`pick-child-${AYLIN}`).getAttribute('aria-pressed'), 'true');
+  assert.equal(await a.getByTestId(`pick-child-${AYLIN}`).locator('input').isChecked(), true);
   await a.getByTestId('sessions-plus').click();
   await a.getByTestId('sessions-plus').click();
-  assert.equal(await a.getByTestId('sessions-value').textContent(), '12');
+  assert.equal(await a.getByTestId('sessions-value').inputValue(), '12');
   await a.getByTestId('minutes-90').click();
   const start = new Date(Date.now() + 7 * 86400e3).toISOString().slice(0, 10);
   await a.fill('#start-date', start);
@@ -154,11 +163,25 @@ await step('request: choose a child, 12 sessions of 90 min, a start date and a n
   await a.getByTestId('request-send').click();
   await a.getByTestId('coach-sent').waitFor();
   await a.getByText('Request sent to Mert').waitFor();
-  await a.getByTestId('sent-facts').getByText('(in 14 days)').waitFor();
+  await a.getByTestId('sent-facts').getByText('Expires in 14 days').waitFor();
   const r = mock.coachRequests[0];
   assert.equal(mock.coachRequests.length, 1);
   assert.deepEqual([r.player_id, r.sessions, r.minutes, r.start_date, r.status], [AYLIN, 12, 90, start, 'pending']);
   await shot(a, '06-sent');
+  await go(a, `coaches-req-${r.id}`);
+  await a.getByTestId('coach-pending').waitFor();
+  await a.getByText('Waiting for Mert').waitFor();
+  await shot(a, '06b-pending');
+  // The child's page lists the coach as pending (design ChildEditPending).
+  await go(a, `family-child-${AYLIN}`);
+  await a.getByText('Mert Aksoy · Pending').waitFor();
+  await go(a, `coaches-req-${r.id}`);
+  await a.getByTestId('coach-pending').waitFor();
+  await a.getByTestId('pending-cancel').click();
+  await a.getByTestId('coach-cancel').waitFor();
+  await shot(a, '06c-cancel-sheet');
+  await a.getByTestId('confirm-no').click();
+  await a.getByTestId('coach-pending').waitFor();
 });
 
 await step('before anything is agreed the coach can’t see Deniz', async () => {
@@ -211,8 +234,8 @@ await step('family: a notification, then old → new with "Changed", accept → 
   await a.getByTestId('coach-counter-family').waitFor();
   await a.getByText('Mert suggested changes').waitFor();
   const facts = a.getByTestId('counter-facts');
-  await facts.locator('s').getByText('12 sessions').waitFor();
-  await facts.getByText('10 sessions').waitFor();
+  await facts.getByText('Changed').first().waitFor();
+  assert.match(await facts.textContent(), /12 →\s*changed to\s*10/);
   await a.getByText('Let’s start with 10 and see.').waitFor();
   await noOverflow(a, 'counter');
   await shot(a, '09-family-counter');
@@ -243,6 +266,7 @@ await step('goal: up to 3 areas (the 4th is disabled), a target and a note', asy
 /* ---------- sessions ---------- */
 const PLAN = () => mock.coachPlans[0].id;
 await step('coach now sees Deniz, the goal, and logs held / didn’t come / cancelled', async () => {
+  await go(m, 'dashboard');
   await m.reload();
   await app(m);
   assert.ok(mock.as('mert@example.com').read().includes(`academy/data/players/${AYLIN}`), 'the coach can read Deniz now');
@@ -294,9 +318,11 @@ await step('all used: the coach can’t log more; the family asks for 5 more; th
   for (let i = 0; i < 5; i++) await a.getByTestId('sessions-minus').click();
   await a.getByTestId('more-send').click();
   await a.getByTestId('coach-plan').waitFor();
-  await a.getByTestId('more-pending').getByText('You asked for 5 more sessions · Pending').waitFor();
+  await a.getByTestId('more-pending').getByText('You asked for 5 more · Pending').waitFor();
+  await shot(a, '14b-more-pending');
   await go(m, 'coaching');
-  await m.getByTestId('coach-request-card').getByText('Asks for 5 more sessions').waitFor();
+  await m.getByTestId('coach-request-card').getByText('Asks for more sessions').waitFor();
+  await m.getByTestId('coach-request-card').getByTestId('request-summary').getByText('+5 sessions').waitFor();
   await m.getByTestId('request-accept').click();
   await m.getByTestId('no-requests').waitFor();
   await go(a, 'coaches');
@@ -311,12 +337,14 @@ await step('decline: Merve declines Ela with a message; the family sees it, noth
   await a.getByTestId(`pick-child-${ELA}`).click();
   await a.getByTestId('request-send').click();
   await a.getByTestId('coach-sent').waitFor();
+  await go(v, 'dashboard');
   await v.reload();
   await app(v);
   await v.getByTestId('open-coaching').click();
   await v.getByTestId('request-decline').click();
   await v.getByTestId('coaching-decline').waitFor();
   await v.fill('#decline-note', 'My group is full until spring.');
+  await shot(v, '15a-coach-decline');
   await v.getByTestId('confirm-yes').click();
   await v.getByTestId('answered-declined').waitFor();
   const r = mock.coachRequests.find((x) => x.coach_id === MERVE);
@@ -332,7 +360,7 @@ await step('cancel: a request can be cancelled from the "sent" page', async () =
   await go(a, 'coaches-c-' + mock.profiles.get(MERT).username);
   await a.getByTestId('coach-status').getByText('Mert is Deniz’s coach').waitFor();
   await a.getByTestId('coach-send-request').click();
-  await a.getByTestId('request-for').getByText('For Ela Kaya').waitFor();
+  await a.getByTestId('request-for').getByText('Ela Kaya').waitFor();
   await a.getByTestId('request-send').click();
   await a.getByTestId('sent-cancel').click();
   await a.getByTestId('coach-cancel').waitFor();
@@ -358,6 +386,27 @@ await step('expiry: after 14 days the request reads "expired" with "Send again"'
   await shot(a, '16-expired');
 });
 
+await step('accepted straight away: Merve accepts Ela’s new request; the family sees it with the first session', async () => {
+  await a.getByTestId('send-again').click();
+  await a.getByTestId('coach-send-request').click();
+  await a.getByTestId(`pick-child-${ELA}`).click();
+  const start = new Date(Date.now() + 5 * 86400e3).toISOString().slice(0, 10);
+  await a.fill('#start-date', start);
+  await a.getByTestId('request-send').click();
+  await a.getByTestId('coach-sent').waitFor();
+  await go(v, 'dashboard');
+  await go(v, 'coaching');
+  await v.getByTestId('request-accept').click();
+  await v.getByTestId('no-requests').waitFor();
+  const r = mock.coachRequests.find((x) => x.coach_id === MERVE && x.status === 'accepted');
+  await go(a, 'coaches');
+  await go(a, `coaches-req-${r.id}`);
+  await a.getByTestId('coach-accepted').waitFor();
+  await a.getByText('Merve accepted your request').waitFor();
+  await a.getByTestId('band-facts').getByText('10 · 60 min each').waitFor();
+  await shot(a, '16b-accepted');
+});
+
 /* ---------- invite link and QR ---------- */
 let TOKEN = '';
 await step('coach invite: a link and a QR code; a new link replaces the old one', async () => {
@@ -378,6 +427,7 @@ await step('coach invite: a link and a QR code; a new link replaces the old one'
   // The old link no longer works.
   const old = await person({ path: '#cinvite-' + first.split('#cinvite-')[1] });
   await old.getByTestId('cinvite-gate-invalid').waitFor();
+  await shot(old, '17b-cinvite-invalid');
   await old.context().close();
 });
 
@@ -388,9 +438,10 @@ await step('signed out: the link shows the coach, then a new adult player signs 
   await c.getByText('New here? You’ll create an account first.').waitFor();
   await shot(c, '18-cinvite-signed-out');
   await c.getByTestId('cinvite-gate-accept').click();
-  await signUp(c, { kind: 'player', first: 'Can', last: 'Yilmaz', email: 'can@example.com' });
+  // After signing up the invite opens straight away (a full screen, without the app's bars).
+  await signUpFlow(c, { kind: 'player', first: 'Can', last: 'Yilmaz', email: 'can@example.com', password: 'password123' });
   await c.getByTestId('cinvite-landing').waitFor();
-  await c.getByTestId('cinvite-accept').getByText('Accept', { exact: true }).waitFor();
+  await c.getByTestId('cinvite-accept').getByText('Accept invite', { exact: true }).waitFor();
   await c.getByTestId('cinvite-accept').click();
   await c.getByTestId('cinvite-done').getByText('Mert is your coach').waitFor();
   const plan = mock.coachPlans.find((p) => p.player_id === idOf('can@example.com'));
@@ -403,6 +454,8 @@ await step('signed out: the link shows the coach, then a new adult player signs 
 await step('signed in: Aylin chooses Ela only; Mert sees Ela, not Deniz twice', async () => {
   await go(a, 'cinvite-' + TOKEN);
   await a.getByTestId('cinvite-landing').waitFor();
+  await a.getByTestId('cinvite-accept').click();
+  await a.getByTestId('cinvite-choose').waitFor();
   await a.getByText('Mert will only see the children you choose.').waitFor();
   assert.equal(await a.getByTestId('cinvite-accept').isDisabled(), true);
   await a.getByTestId(`cinvite-child-${ELA}`).click();
@@ -410,6 +463,7 @@ await step('signed in: Aylin chooses Ela only; Mert sees Ela, not Deniz twice', 
   await shot(a, '19-cinvite-choose');
   await a.getByTestId('cinvite-accept').click();
   await a.getByTestId('cinvite-done').getByText('Mert is Ela’s coach').waitFor();
+  await shot(a, '19b-cinvite-done');
   assert.equal(mock.coachPlans.filter((p) => p.coach_id === MERT && !p.ended_at).length, 3);
 });
 
@@ -426,6 +480,7 @@ await step('family removes Mert as Ela’s coach; the coach stops coaching Can',
   await a.getByTestId('remove-coach').click();
   await a.getByTestId('coach-remove').waitFor();
   await a.getByText('Remove Mert as Ela’s coach?').waitFor();
+  await shot(a, '22-remove-sheet');
   await a.getByTestId('confirm-yes').click();
   await a.getByTestId('coaches-page').waitFor();
   assert.ok(ela.ended_at);
@@ -433,10 +488,13 @@ await step('family removes Mert as Ela’s coach; the coach stops coaching Can',
   await go(m, 'coaching-players');
   await go(m, `coaching-player-${can.id}`);
   await m.getByTestId('stop-coaching').click();
+  await m.getByTestId('coaching-stop').waitFor();
+  await shot(m, '23-stop-sheet');
   await m.getByTestId('confirm-yes').click();
   await m.getByTestId('coaching-players-page').waitFor();
   assert.ok(can.ended_at);
   assert.equal(await m.getByTestId('coach-players').locator('li').count(), 1);
+  await shot(m, '24-coach-players');
 });
 
 /* ---------- Persian, small phones ---------- */
