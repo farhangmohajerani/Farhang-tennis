@@ -280,6 +280,8 @@ const en = {
   // errors
   failed: "Something went wrong. Check your connection and try again.",
   saving: 'Saving…',
+  saveChanges: 'Save changes',
+  saveFailed: 'That didn’t save. Check the internet and try again.',
 };
 
 const faT: typeof en = {
@@ -548,6 +550,8 @@ const faT: typeof en = {
   remove: 'حذف',
   failed: 'مشکلی پیش آمد. اتصالتان را بررسی کنید و دوباره امتحان کنید.',
   saving: 'در حال ذخیره…',
+  saveChanges: 'ذخیرهٔ تغییرات',
+  saveFailed: 'ذخیره نشد. اینترنت را بررسی کنید و دوباره امتحان کنید.',
 };
 
 export const ST = fa ? faT : en;

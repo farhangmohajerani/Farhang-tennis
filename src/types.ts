@@ -114,6 +114,26 @@ export const PlayerSchema = z.object({
   aiConsent: z.boolean().optional(),
   /** Profile: how long the player has played. */
   yearsPlaying: z.enum(YEARS_PLAYING).optional(),
+  /**
+   * Answers from the sign-up screens (supabase/onboarding.sql, update_player_details). Kept here so a
+   * player saved by the app keeps them; only update_player_details changes them.
+   */
+  birthDate: z.string().nullable().optional(),
+  heightCm: z.number().nullable().optional(),
+  weightKg: z.number().nullable().optional(),
+  utr: z.number().nullable().optional(),
+  itfJunior: z.number().nullable().optional(),
+  itfPro: z.number().nullable().optional(),
+  te12: z.number().nullable().optional(),
+  te14: z.number().nullable().optional(),
+  te16: z.number().nullable().optional(),
+  motherCm: z.number().nullable().optional(),
+  fatherCm: z.number().nullable().optional(),
+  tour: z.enum(['atp', 'wta']).nullable().optional(),
+  tourSingles: z.number().nullable().optional(),
+  tourDoubles: z.number().nullable().optional(),
+  vo2max: z.number().nullable().optional(),
+  healthConsent: z.boolean().nullable().optional(),
 });
 export type Player = z.infer<typeof PlayerSchema>;
 

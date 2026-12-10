@@ -213,3 +213,49 @@ export async function applySignupDraft(d: SignupDraft, me: string, rpc: Rpc, upl
   }
   return failed;
 }
+
+/* ───────── editing a player's answers later (Your family → a child → Basics, Game…) ───────── */
+type Stored = Partial<Record<'name' | 'birthDate' | 'tour' | 'hand' | 'backhand', string | null>> &
+  Partial<Record<'birthYear' | 'heightCm' | 'weightKg' | 'utr' | 'itfJunior' | 'itfPro' | 'te12' | 'te14' | 'te16' | 'motherCm' | 'fatherCm' | 'tourSingles' | 'tourDoubles' | 'vo2max', number | null>> & {
+    healthConsent?: boolean | null;
+  };
+
+/** A saved player as the answers on the sign-up screens. */
+export function fromPlayer(pl: Stored): PlayerAnswers {
+  const p = emptyPlayer();
+  const words = (pl.name ?? '').trim().split(/\s+/);
+  p.first = words[0] ?? '';
+  p.last = words.slice(1).join(' ');
+  const bd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(pl.birthDate ?? '');
+  if (bd) {
+    p.year = bd[1];
+    p.month = String(Number(bd[2]));
+    p.day = String(Number(bd[3]));
+  } else if (pl.birthYear) p.year = String(pl.birthYear);
+  const str = (v: number | null | undefined) => (v == null ? '' : String(v));
+  p.height = str(pl.heightCm);
+  p.weight = str(pl.weightKg);
+  if (pl.hand === 'right' || pl.hand === 'left') p.hand = pl.hand;
+  if (pl.backhand === 'one' || pl.backhand === 'two') p.backhand = pl.backhand;
+  for (const k of ['utr', 'itfJunior', 'itfPro', 'te12', 'te14', 'te16', 'motherCm', 'fatherCm', 'tourSingles', 'tourDoubles'] as const) p[k] = str(pl[k]);
+  if (pl.tour === 'atp' || pl.tour === 'wta') p.tour = pl.tour;
+  p.vo2 = str(pl.vo2max);
+  p.health = pl.healthConsent === true;
+  return p;
+}
+
+export const SECTION_KEYS = {
+  about: ['birthDate'],
+  game: ['heightCm', 'weightKg'],
+  rank: ['utr', 'itfJunior', 'itfPro', 'te12', 'te14', 'te16', 'motherCm', 'fatherCm'],
+  pro: ['tour', 'tourSingles', 'tourDoubles', 'healthConsent', 'vo2max'],
+} as const;
+
+/** The details of one section, an emptied answer as null (removed). */
+export function sectionPatch(p: PlayerAnswers, section: keyof typeof SECTION_KEYS): Record<string, unknown> {
+  const all = toDetails(p);
+  const out: Record<string, unknown> = {};
+  for (const k of SECTION_KEYS[section]) out[k] = k in all ? all[k] : null;
+  if (section === 'pro' && !p.health) out.healthConsent = false;
+  return out;
+}

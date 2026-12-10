@@ -44,15 +44,15 @@ export type StartScreen = 'signin' | 'recovery' | 'welcome';
 
 /* ───────── small pieces copied from the design screens ───────── */
 const footerStyle: CSSProperties = { ...S.footer, position: 'sticky', bottom: 0, paddingBottom: 'max(28px, env(safe-area-inset-bottom, 0px))' };
-const formStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 24, padding: '20px 24px 24px', margin: 0 };
-const col8: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8 };
+export const formStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 24, padding: '20px 24px 24px', margin: 0 };
+export const col8: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8 };
 const fieldset: CSSProperties = { border: 0, margin: 0, padding: 0, minWidth: 0 };
 const legend = (mb: number): CSSProperties => ({ padding: 0, marginBottom: mb, fontSize: 16, fontWeight: 700 });
 const hint: CSSProperties = { margin: '0 0 10px', fontSize: 15, color: 'var(--tp-muted)' };
 const hintTight: CSSProperties = { margin: '-4px 0 0', fontSize: 15, color: 'var(--tp-muted)' };
 const smallLabel: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 15, fontWeight: 700 };
-const bad = '3px solid var(--tp-bad)';
-const inputStyle = (err?: boolean, extra?: CSSProperties): CSSProperties => ({ ...S.input52, ...(err ? { border: bad } : null), ...extra });
+export const bad = '3px solid var(--tp-bad)';
+export const inputStyle = (err?: boolean, extra?: CSSProperties): CSSProperties => ({ ...S.input52, ...(err ? { border: bad } : null), ...extra });
 const small = (err?: boolean, width: number | string = '100%'): CSSProperties => ({ ...S.input52, width, padding: '0 12px', ...(err ? { border: bad } : null) });
 const linkBtn: CSSProperties = { display: 'inline-block', padding: '12px 4px', fontWeight: 700, border: 0, background: 'transparent', color: 'var(--tp-ink)', textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit', fontSize: 'inherit' };
 const optionalPill: CSSProperties = { margin: '0 0 12px', display: 'inline-block', padding: '4px 12px', border: '2px solid var(--tp-ink)', borderRadius: 999, fontSize: 14, fontWeight: 700 };
@@ -70,8 +70,8 @@ const ErrIcon = ({ size = 18, sw = 2.6 }: { size?: number; sw?: number }) => (
 );
 
 /** "There's a problem" with a link to each question to fix (StateErrors on the canvas). */
-type Errs = Record<string, string>;
-function ProblemBox({ errs }: { errs: Errs }) {
+export type Errs = Record<string, string>;
+export function ProblemBox({ errs }: { errs: Errs }) {
   const ref = useRef<HTMLDivElement>(null);
   const keys = Object.keys(errs);
   useEffect(() => {
@@ -105,7 +105,7 @@ function ProblemBox({ errs }: { errs: Errs }) {
   );
 }
 /** The red line above a question that needs fixing. */
-function FieldErr({ id, children, style }: { id: string; children?: string; style?: CSSProperties }) {
+export function FieldErr({ id, children, style }: { id: string; children?: string; style?: CSSProperties }) {
   if (!children) return null;
   return (
     <p id={id} data-testid="field-error" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, fontWeight: 700, color: 'var(--tp-bad)', ...style }}>
@@ -171,7 +171,7 @@ function UnitToggle<V extends string>({ name, label, value, options, onPick }: {
 }
 
 /** Password with Show / Hide and the 8-characters rule (the account screens). */
-function NewPassword({ id, value, onChange, err, hintText }: { id: string; value: string; onChange: (v: string) => void; err?: string; hintText?: string }) {
+export function NewPassword({ id, value, onChange, err, hintText }: { id: string; value: string; onChange: (v: string) => void; err?: string; hintText?: string }) {
   const [show, setShow] = useState(false);
   const ok = value.length >= 8;
   return (
@@ -251,7 +251,7 @@ function EmailBig({ value, onChange }: { value: string; onChange: (v: string) =>
 }
 
 /** "By creating an account you agree to our Privacy notice." */
-function AgreeLine({ onRead }: { onRead: () => void }) {
+export function AgreeLine({ onRead }: { onRead: () => void }) {
   const [a, b] = ST.agreeLine.split('{privacy}');
   return (
     <p style={{ margin: '0 0 4px', fontSize: 14, lineHeight: 1.45, color: 'var(--tp-muted)' }} data-testid="legal-line">
@@ -313,23 +313,38 @@ const PERSONA_ICONS = {
 /* ───────── the flow ───────── */
 type Kind = 'player' | 'family' | 'coach';
 
+/**
+ * The same screens, for a family that already has an account: 'edit' changes one section of a child's
+ * (or your own) answers, 'add' goes through the four screens for a new child. onSave returns an error
+ * message, or null when it worked.
+ */
+export interface EditMode {
+  mode: 'edit' | 'add';
+  section: 'about' | 'game' | 'rank' | 'pro';
+  child: boolean;
+  player: PlayerAnswers;
+  onSave: (p: PlayerAnswers) => Promise<string | null>;
+  onBack: () => void;
+}
+
 export function Signup({
-  auth, onDone, screen, notice, codeInfo,
+  auth, onDone, screen, notice, codeInfo, edit,
 }: {
-  auth: SupabaseAuth;
-  onDone: () => void;
+  auth?: SupabaseAuth;
+  onDone?: () => void;
+  edit?: EditMode;
   screen?: StartScreen;
   notice?: string;
   /** Who invites with a family code, checked before signing up (family_code_info). */
-  codeInfo: (code: string) => Promise<{ ok?: boolean; error?: string; inviter?: string; children?: string[] }>;
+  codeInfo?: (code: string) => Promise<{ ok?: boolean; error?: string; inviter?: string; children?: string[] }>;
 }) {
-  const startStep: Step = screen === 'recovery' ? 'recovery' : notice || screen === 'signin' ? 'signin' : savedLang() ? 'main' : 'language';
+  const startStep: Step = edit ? edit.section : screen === 'recovery' ? 'recovery' : notice || screen === 'signin' ? 'signin' : savedLang() ? 'main' : 'language';
   const [step, setStepRaw] = useState<Step>(startStep);
-  const old = loadDraft();
-  const [kind, setKind] = useState<Kind | null>(old?.kind ?? null);
+  const old = edit ? null : loadDraft();
+  const [kind, setKind] = useState<Kind | null>(edit ? (edit.child ? 'family' : 'player') : old?.kind ?? null);
   const [players, setPlayers] = useState<PlayerAnswers[]>(
     // A picked file is kept in memory only: after a reload it has to be picked again.
-    old?.players.length ? old.players.map((x, i) => (pendingFiles.has(i) ? x : { ...x, fileName: '' })) : [emptyPlayer()],
+    edit ? [edit.player] : old?.players.length ? old.players.map((x, i) => (pendingFiles.has(i) ? x : { ...x, fileName: '' })) : [emptyPlayer()],
   );
   const [cur, setCur] = useState(0);
   const [parentFirst, setParentFirst] = useState(old?.parentFirst ?? '');
@@ -356,7 +371,7 @@ export function Signup({
 
   // The answers wait on this device in case the page is closed half-way.
   useEffect(() => {
-    if (kind) saveDraft({ kind, players, parentFirst, parentLast, connected, tips: consent.tips });
+    if (kind && !edit) saveDraft({ kind, players, parentFirst, parentLast, connected, tips: consent.tips });
   }, [kind, players, parentFirst, parentLast, connected, consent.tips]);
 
   // Each screen is a browser history entry, so the phone's back gesture goes one screen back.
@@ -385,6 +400,7 @@ export function Signup({
     window.scrollTo(0, 0);
   };
   const back = (fallback: Step) => () => {
+    if (edit && step === edit.section) return edit.onBack();
     if ((history.state as { authStep?: Step } | null)?.authStep && history.length > 1 && step !== startStep) history.back();
     else go(fallback);
   };
@@ -405,6 +421,20 @@ export function Signup({
     setErrs(e);
     if (!Object.keys(e).length) next();
   };
+  // Editing: the answers are saved where sign-up would go to the next screen.
+  const saveEdit = () => {
+    if (!edit || busy) return;
+    setBusy(true);
+    setMsg(null);
+    edit
+      .onSave(p)
+      .then((err) => err && setMsg({ text: err, bad: true }))
+      .catch(() => setMsg({ text: ST.saveFailed, bad: true }))
+      .finally(() => setBusy(false));
+  };
+  const editing = edit?.mode === 'edit';
+  const nextOr = (go2: () => void) => (editing ? saveEdit : go2);
+  const nextLabel = editing ? ST.saveChanges : ST.continue;
 
   const msgLine = msg && (msg.bad ? <ErrorLine style={{ margin: 0 }} testId="auth-message">{msg.text}</ErrorLine> : <p role="status" data-testid="auth-message" style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--tp-good)' }}>{msg.text}</p>);
 
@@ -465,7 +495,7 @@ export function Signup({
     setErrs(rest);
     setP({ fileName: f.name });
   };
-  const afterPro = () => (child ? go('family') : go('account'));
+  const afterPro = () => (edit ? saveEdit() : child ? go('family') : go('account'));
 
   const accountErrs = (): Errs => {
     const e: Errs = {};
@@ -488,13 +518,13 @@ export function Signup({
       const profile = { ...names, kind, consent: CONSENT_VERSION, ...(kind === 'family' && connected ? { invite: connected.code } : {}) };
       saveDraft({ kind, players: kind === 'coach' ? [] : players, parentFirst, parentLast, connected, tips: consent.tips, email: email.trim().toLowerCase() });
       try {
-        await auth.signUp(email.trim(), password, kind === 'coach' ? 'coach' : 'parent', profile);
+        await auth!.signUp(email.trim(), password, kind === 'coach' ? 'coach' : 'parent', profile);
       } catch (err) {
         // Accounts are confirmed automatically on the server; sign straight in.
-        if (/confirm/i.test(err instanceof Error ? err.message : String(err))) await auth.signIn(email.trim(), password);
+        if (/confirm/i.test(err instanceof Error ? err.message : String(err))) await auth!.signIn(email.trim(), password);
         else throw err;
       }
-      if (!auth.current()) await auth.signIn(email.trim(), password);
+      if (!auth!.current()) await auth!.signIn(email.trim(), password);
     }, onDone);
 
   /* ---------- screens ---------- */
@@ -608,7 +638,7 @@ export function Signup({
             style={{ display: 'contents' }}
             onSubmit={(e) => {
               e.preventDefault();
-              if (email && password) void run(() => auth.signIn(email.trim(), password), onDone);
+              if (email && password) void run(() => auth!.signIn(email.trim(), password), onDone);
             }}
           >
             <Title eyebrow={ST.welcomeBack} title={ST.signIn} />
@@ -644,7 +674,7 @@ export function Signup({
             style={{ display: 'contents' }}
             onSubmit={(e) => {
               e.preventDefault();
-              if (emailRe.test(email.trim())) void run(() => auth.resetPassword(email.trim()), () => go('sent'));
+              if (emailRe.test(email.trim())) void run(() => auth!.resetPassword(email.trim()), () => go('sent'));
             }}
           >
             <Title eyebrow={ST.signIn} title={ST.resetTitle} lead={ST.resetText} />
@@ -695,7 +725,7 @@ export function Signup({
               type="button"
               data-testid="send-again"
               disabled={busy}
-              onClick={() => void run(() => auth.resetPassword(email.trim()), () => setMsg({ text: ST.sentAgain, bad: false }))}
+              onClick={() => void run(() => auth!.resetPassword(email.trim()), () => setMsg({ text: ST.sentAgain, bad: false }))}
               style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 48, fontWeight: 700, fontSize: 17, border: 0, background: 'transparent', color: 'var(--tp-ink)', textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}
             >
               {ST.sendAgain}
@@ -730,7 +760,7 @@ export function Signup({
             style={{ display: 'contents' }}
             onSubmit={(e) => {
               e.preventDefault();
-              if (long && number) void run(() => auth.updatePassword(password), onDone);
+              if (long && number) void run(() => auth!.updatePassword(password), onDone);
             }}
           >
             <Title eyebrow={ST.resetEyebrow} title={ST.newPassTitle} />
@@ -813,7 +843,7 @@ export function Signup({
           if (!cleanName(p.last)) e.last = ST.errLast;
           return check(e, () => go('account'));
         }
-        check(aboutErrs(), () => go('game'));
+        check(aboutErrs(), nextOr(() => go('game')));
       };
       const whyId = coach ? 'coname-why' : 'name-why';
       return (
@@ -887,8 +917,9 @@ export function Signup({
           </form>
           <Grow />
           <Footer>
-            <Primary testId="about-continue" onClick={save}>
-              {ST.continue}
+            {edit && msgLine}
+            <Primary testId="about-continue" onClick={save} disabled={busy}>
+              {coach ? ST.continue : nextLabel}
             </Primary>
           </Footer>
         </Screen>
@@ -968,8 +999,9 @@ export function Signup({
           </form>
           <Grow />
           <Footer>
-            <Primary testId="game-continue" onClick={() => check(gameErrs(), () => go('rank'))}>
-              {ST.continue}
+            {edit && msgLine}
+            <Primary testId="game-continue" disabled={busy} onClick={() => check(gameErrs(), nextOr(() => go('rank')))}>
+              {nextLabel}
             </Primary>
           </Footer>
         </Screen>
@@ -1038,10 +1070,11 @@ export function Signup({
           </form>
           <Grow />
           <Footer>
-            <Primary testId="rank-continue" onClick={() => check(rankErrs(), () => go('pro'))}>
-              {ST.continue}
+            {edit && msgLine}
+            <Primary testId="rank-continue" disabled={busy} onClick={() => check(rankErrs(), nextOr(() => go('pro')))}>
+              {nextLabel}
             </Primary>
-            <Outline
+            {!editing && <Outline
               style={{ background: 'transparent' }}
               testId="rank-skip"
               onClick={() => {
@@ -1051,8 +1084,8 @@ export function Signup({
               }}
             >
               {child ? ST.skipNoneChild : ST.skipNone}
-            </Outline>
-            <p style={{ margin: '2px 0 0', textAlign: 'center', fontSize: 14, color: 'var(--tp-muted)' }}>{child ? ST.laterProfileChild : ST.laterProfile}</p>
+            </Outline>}
+            {!edit && <p style={{ margin: '2px 0 0', textAlign: 'center', fontSize: 14, color: 'var(--tp-muted)' }}>{child ? ST.laterProfileChild : ST.laterProfile}</p>}
           </Footer>
         </Screen>
       );
@@ -1145,10 +1178,11 @@ export function Signup({
           </form>
           <Grow />
           <Footer>
-            <Primary testId="pro-continue" onClick={() => check(proErrs(), afterPro)}>
-              {ST.continue}
+            {edit && msgLine}
+            <Primary testId="pro-continue" disabled={busy} onClick={() => check(proErrs(), afterPro)}>
+              {edit ? ST.saveChanges : ST.continue}
             </Primary>
-            <Outline
+            {!editing && <Outline
               style={{ background: 'transparent' }}
               testId="pro-skip"
               onClick={() => {
@@ -1157,8 +1191,8 @@ export function Signup({
               }}
             >
               {child ? ST.skipTheseChild : ST.skipThese}
-            </Outline>
-            <p style={{ margin: '2px 0 0', textAlign: 'center', fontSize: 14, color: 'var(--tp-muted)' }}>{child ? ST.laterProfileChild : ST.laterProfile}</p>
+            </Outline>}
+            {!edit && <p style={{ margin: '2px 0 0', textAlign: 'center', fontSize: 14, color: 'var(--tp-muted)' }}>{child ? ST.laterProfileChild : ST.laterProfile}</p>}
           </Footer>
         </Screen>
       );
@@ -1256,7 +1290,7 @@ export function Signup({
         if (!/^[A-Z0-9]{6}$/.test(v)) return;
         setBusy(true);
         try {
-          const r = await codeInfo(v);
+          const r = await codeInfo!(v);
           if (r?.ok) setFound({ code: v, inviter: r.inviter ?? '', children: r.children ?? [] });
           else setCodeErr(r?.error === 'expired' ? ST.codeExpired : r?.error === 'busy' ? ST.codeBusy : ST.codeInvalid);
         } catch {

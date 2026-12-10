@@ -513,7 +513,14 @@ async function startSupabase(cfg: SupabaseConfig, auth: SupabaseAuth, restart: (
       if (r?.ok) void db.poll();
       return r;
     },
-    newInvite: () => db.rpc<FamilyResult>('family_new_invite'),
+    newInvite: (children) => db.rpc<FamilyResult>('family_new_invite', { p_children: children ?? null }),
+    setParentChildren: (userId, children) => rpc('family_set_parent_children', { p_user: userId, p_children: children }),
+    async updatePlayerDetails(id, patch) {
+      const r = await rpc('update_player_details', { p_player: id, p_patch: patch });
+      if (r?.ok) void db.poll();
+      return r;
+    },
+    uploadTestResult: (player, file) => uploadTestResult(cfg, auth, player, file),
     async join(key) {
       const r = await db.rpc<FamilyResult>('family_join', { p_key: key });
       if (r?.ok) void db.poll();

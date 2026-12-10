@@ -29,14 +29,14 @@ import { InviteCard, InviteInvalidBody } from '../components/Invite';
 /* ───────── data ───────── */
 let cached: FamilyInfo | null | undefined;
 const listeners = new Set<() => void>();
-async function reloadFamily(): Promise<FamilyInfo | null> {
+export async function reloadFamily(): Promise<FamilyInfo | null> {
   const s = getSocial();
   cached = s ? await s.family().catch(() => cached ?? null) : null;
   listeners.forEach((f) => f());
   return cached ?? null;
 }
 /** The family (undefined while loading; null when this person has none). */
-function useFamily(screen = ''): FamilyInfo | null | undefined {
+export function useFamily(screen = ''): FamilyInfo | null | undefined {
   const [, setN] = useState(0);
   useEffect(() => {
     const on = () => setN((n) => n + 1);

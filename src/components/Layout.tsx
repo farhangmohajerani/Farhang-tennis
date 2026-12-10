@@ -124,7 +124,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
             {social && me && (
               <button
                 type="button"
-                onClick={() => setSettingsOpen(true)}
+                onClick={() => navigate('settings')}
                 className="relative grid h-9 w-9 place-items-center rounded-full bg-accent font-display text-[17px] text-accent-ink"
                 aria-label={t('settingsTitle')}
                 data-testid="open-settings"

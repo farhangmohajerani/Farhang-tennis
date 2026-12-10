@@ -13,7 +13,8 @@ import { MatchPage } from './pages/MatchPage';
 import { MatchSetup } from './pages/MatchSetup';
 import { TournamentDetail } from './pages/TournamentDetail';
 import { ProfilePage } from './pages/Profile';
-import { FamilyPage, JoinPage } from './pages/Family';
+import { FamilyPage, JoinPage } from './screens/FamilyScreens';
+import { SettingsPage } from './screens/SettingsScreens';
 import { AllSet, CoachSetup } from './screens/Welcome';
 import { CoachesPage, CoachingPage, CoachInvitePage } from './pages/Coaches';
 
@@ -22,6 +23,10 @@ export function App() {
   // Right after sign-up: full screens, without the app's bars.
   if (name === 'welcome') return <AllSet />;
   if (name === 'coach-setup') return <CoachSetup step={param} key={param} />;
+  // The family screens are full screens with their own bars (design rows "Invite" to "Notifications").
+  if (name === 'family') return <FamilyPage param={param} />;
+  if (name === 'join') return <JoinPage token={param} key={param} />;
+  if (name === 'settings') return <SettingsPage param={param} />;
   let page;
   switch (name) {
     case 'library':
@@ -61,9 +66,6 @@ export function App() {
     case 'profile':
       page = <ProfilePage welcome={param === 'welcome'} key={param} />;
       break;
-    case 'family':
-      page = <FamilyPage param={param} />;
-      break;
     case 'coaches':
       page = <CoachesPage param={param} />;
       break;
@@ -72,9 +74,6 @@ export function App() {
       break;
     case 'cinvite':
       page = <CoachInvitePage token={param} key={param} />;
-      break;
-    case 'join':
-      page = <JoinPage token={param} key={param} />;
       break;
     default:
       page = <Dashboard />;

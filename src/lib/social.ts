@@ -28,6 +28,9 @@ export interface ProfileDetails {
   photo?: string;
   /** Tips and news by email: 'yes' when chosen at sign-up or in Settings. */
   tips?: 'yes';
+  /** Your profile (supabase/onboarding.sql): an optional phone; 'off' turns family notifications off. */
+  phone?: string;
+  familyActivity?: 'off';
 }
 export interface MyProfile extends Profile {
   firstName: string;
@@ -111,6 +114,10 @@ export interface FamilyParent {
   role: 'admin' | 'parent';
   you: boolean;
   joinedAt: string;
+  /** Admin only (supabase/family-2.sql): the children this parent follows (null = every child). */
+  children?: string[] | null;
+  email?: string | null;
+  invitedBy?: string | null;
 }
 export interface FamilyInfo {
   id: string;
@@ -118,7 +125,7 @@ export interface FamilyInfo {
   children: FamilyChild[];
   parents: FamilyParent[];
   /** The current invite (admin only). */
-  invite: { code: string; token: string; expiresAt: string } | null;
+  invite: { code: string; token: string; expiresAt: string; children?: string[] | null } | null;
 }
 export type FamilyEventKind =
   | 'parent_joined'
@@ -178,10 +185,16 @@ export interface Social {
   family(): Promise<FamilyInfo | null>;
   addChild(first: string, last: string, birthYear: number | null): Promise<FamilyResult>;
   updateChild(id: string, patch: PlayerPatch): Promise<Result>;
+  /** Date of birth, height, rankings, VO2 max… (supabase/onboarding.sql, update_player_details). null removes an answer. */
+  updatePlayerDetails(id: string, patch: Record<string, unknown>): Promise<Result>;
+  /** A test-result file into the player's private folder (supabase/test-results.sql). */
+  uploadTestResult(player: string, file: File): Promise<boolean>;
   /** Admin: the child leaves the family (marked as removed, nothing is deleted). */
   removeChild(id: string): Promise<Result>;
   /** Admin: a new code and link; the old ones stop working. */
-  newInvite(): Promise<FamilyResult>;
+  newInvite(children?: string[] | null): Promise<FamilyResult>;
+  /** Admin: which children another parent follows (null = every child, now and later). */
+  setParentChildren(userId: string, children: string[] | null): Promise<Result>;
   /** Join a family with a code or an invite link. */
   join(key: string): Promise<FamilyResult>;
   inviteInfo(token: string): Promise<InviteInfo>;

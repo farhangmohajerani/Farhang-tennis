@@ -43,7 +43,7 @@ export function AllSet() {
 }
 
 /** A picture made small (256 px wide at most) so it fits in the profile. */
-function shrink(file: File): Promise<string> {
+export function shrink(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);

@@ -151,10 +151,15 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
   const activeParent = (uid) => familyParents.find((fp) => fp.user_id === uid && !fp.removed_at) ?? null;
   const myFamilyId = (u) => activeParent(u?.id)?.family_id ?? null;
   const isFamilyAdmin = (u) => activeParent(u?.id)?.role === 'admin';
+  // supabase/family-2.sql: the admin follows every child, another parent the children chosen (null = all).
+  const follows = (fp, p) => fp.role === 'admin' || fp.children == null || fp.children.includes(p);
   const isFamilyOf = (u, p) => {
-    const fam = myFamilyId(u);
-    return !!fam && familyChildren.some((c) => c.family_id === fam && c.player_id === p && !c.removed_at);
+    const fp = activeParent(u?.id);
+    return !!fp && follows(fp, p) && familyChildren.some((c) => c.family_id === fp.family_id && c.player_id === p && !c.removed_at);
   };
+  const cleanChildren = (fam, list) =>
+    list == null ? null : familyChildren.filter((c) => c.family_id === fam && !c.removed_at && list.includes(c.player_id)).map((c) => c.player_id);
+  const childrenOf = (fam, allowed) => familyChildren.filter((c) => c.family_id === fam && !c.removed_at && (allowed == null || allowed.includes(c.player_id)));
   const canSeePlayer = (u, p) =>
     !!p && ((p === u?.id && !familyChildren.some((c) => c.player_id === p)) || isFamilyOf(u, p) || canCoachPlayer(u, p));
   const ownOffline = (u, path, data) => isPlayerPath(path) && !UUID.test(seg(path)) && data?.ownerId === u?.id && data?.archived !== true && !blocked(u);
@@ -204,6 +209,18 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
     const old = docs.get(path)?.data;
     const next = old && 'createdBy' in old ? { ...data, createdBy: old.createdBy } : data;
     docs.set(path, { path, parent: parentOf(path), data: next, updated_at: stamp() });
+  };
+  // supabase/family-2.sql (keep_player_details): writes from the app keep a player's details as they were.
+  const DETAIL_KEYS = ['birthDate', 'heightCm', 'weightKg', 'utr', 'itfJunior', 'itfPro', 'te12', 'te14', 'te16', 'motherCm', 'fatherCm', 'tour', 'tourSingles', 'tourDoubles', 'vo2max', 'healthConsent'];
+  const appPutDoc = (path, data) => {
+    if (!path.startsWith('academy/data/players/')) return putDoc(path, data);
+    const old = docs.get(path)?.data ?? {};
+    const next = { ...data };
+    for (const k of DETAIL_KEYS) {
+      if (k in old) next[k] = old[k];
+      else delete next[k];
+    }
+    putDoc(path, next);
   };
   const newProfile = (u, name, display, kind, extra = {}) => ({
     user_id: u.id,
@@ -351,8 +368,9 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       Object.assign(activeParent(u.id), { removed_at: stamp(), removed_by: u.id });
     }
     const old = familyParents.find((fp) => fp.family_id === inv.family_id && fp.user_id === u.id);
-    if (old) Object.assign(old, { role: 'parent', joined_at: stamp(), removed_at: null, removed_by: null });
-    else familyParents.push({ family_id: inv.family_id, user_id: u.id, role: 'parent', joined_at: stamp(), removed_at: null, removed_by: null });
+    const kids = cleanChildren(inv.family_id, inv.children ?? null);
+    if (old) Object.assign(old, { role: 'parent', joined_at: stamp(), removed_at: null, removed_by: null, children: kids });
+    else familyParents.push({ family_id: inv.family_id, user_id: u.id, role: 'parent', joined_at: stamp(), removed_at: null, removed_by: null, children: kids });
     Object.assign(inv, { used_at: stamp(), used_by: u.id });
     familyLog(u, inv.family_id, 'parent_joined', u.id, null, parentName(u.id));
     return { ok: true, familyId: inv.family_id };
@@ -649,17 +667,24 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
             .filter((i) => i.family_id === fam && !i.used_at && !i.revoked_at && Date.parse(i.expires_at) > now())
             .sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
         : null;
+      const mine = activeParent(u.id);
+      const inviterOf = (uid) => {
+        const i = [...familyInvites.values()].filter((x) => x.family_id === fam && x.used_by === uid).sort((a, b) => b.used_at.localeCompare(a.used_at))[0];
+        return i ? parentName(i.created_by) : null;
+      };
       return {
         id: fam,
         admin,
-        children: familyChildren
-          .filter((c) => c.family_id === fam && !c.removed_at)
+        children: childrenOf(fam, admin ? null : mine.children ?? null)
           .map((c) => ({ id: c.player_id, name: childName(c.player_id), birthYear: docs.get(`academy/data/players/${c.player_id}`)?.data.birthYear ?? null })),
         parents: familyParents
           .filter((fp) => fp.family_id === fam && !fp.removed_at)
           .sort((a, b) => a.role.localeCompare(b.role) || a.joined_at.localeCompare(b.joined_at))
-          .map((fp) => ({ userId: fp.user_id, name: parentName(fp.user_id), role: fp.role, you: fp.user_id === u.id, joinedAt: fp.joined_at })),
-        invite: inv ? { code: inv.code, token: inv.token, expiresAt: inv.expires_at } : null,
+          .map((fp) => ({
+            userId: fp.user_id, name: parentName(fp.user_id), role: fp.role, you: fp.user_id === u.id, joinedAt: fp.joined_at,
+            ...(admin ? { children: fp.children ?? null, email: [...users.values()].find((x) => x.id === fp.user_id)?.email ?? null, invitedBy: inviterOf(fp.user_id) } : {}),
+          })),
+        invite: inv ? { code: inv.code, token: inv.token, expiresAt: inv.expires_at, children: inv.children ?? null } : null,
       };
     },
     family_invite_info(_u, a) {
@@ -671,7 +696,7 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       return {
         ok: true,
         inviter: String(parentName(inv.created_by) ?? '').split(' ')[0],
-        children: familyChildren.filter((c) => c.family_id === inv.family_id && !c.removed_at).map((c) => childName(c.player_id).split(' ')[0]),
+        children: childrenOf(inv.family_id, inv.children ?? null).map((c) => childName(c.player_id).split(' ')[0]),
         expiresAt: inv.expires_at,
       };
     },
@@ -725,7 +750,7 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       return {
         ok: true,
         inviter: (parentName(inv.created_by) ?? '').trim().split(/\s+/)[0],
-        children: familyChildren.filter((c) => c.family_id === inv.family_id && !c.removed_at).map((c) => (childName(c.player_id) ?? '').trim().split(/\s+/)[0]),
+        children: childrenOf(inv.family_id, inv.children ?? null).map((c) => (childName(c.player_id) ?? '').trim().split(/\s+/)[0]),
         expiresAt: inv.expires_at,
       };
     },
@@ -748,17 +773,30 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       familyLog(u, fam, 'child_removed', null, a.p_player, childName(a.p_player));
       return { ok: true };
     },
-    family_new_invite(u) {
+    family_new_invite(u, a) {
       const fam = ensureFamily(u);
       if (!fam || !isFamilyAdmin(u)) return { error: 'not_admin' };
+      const kids = cleanChildren(fam, a?.p_children ?? null);
+      if (kids && kids.length === 0) return { error: 'no_children' };
       for (const i of familyInvites.values()) if (i.family_id === fam && !i.used_at && !i.revoked_at) i.revoked_at = stamp();
       let code;
       do code = [...crypto.randomBytes(6)].map((b) => CODE_ABC[b % 31]).join('');
       while (familyInvites.has(code));
       const token = crypto.randomBytes(32).toString('hex');
       const expiresAt = new Date(now() + 7 * 86400e3).toISOString();
-      familyInvites.set(code, { code, token, family_id: fam, created_by: u.id, created_at: stamp(), expires_at: expiresAt, used_at: null, used_by: null, revoked_at: null });
-      return { ok: true, code, token, expiresAt };
+      familyInvites.set(code, { code, token, family_id: fam, created_by: u.id, created_at: stamp(), expires_at: expiresAt, used_at: null, used_by: null, revoked_at: null, children: kids });
+      return { ok: true, code, token, expiresAt, children: kids };
+    },
+    family_set_parent_children(u, a) {
+      const fam = myFamilyId(u);
+      if (!fam || !isFamilyAdmin(u)) return { error: 'not_admin' };
+      if (a.p_user === u.id) return { error: 'is_you' };
+      const kids = cleanChildren(fam, a.p_children ?? null);
+      if (kids && kids.length === 0) return { error: 'no_children' };
+      const fp = familyParents.find((x) => x.family_id === fam && x.user_id === a.p_user && !x.removed_at);
+      if (!fp) return { error: 'not_found' };
+      fp.children = kids;
+      return { ok: true };
     },
     family_join: (u, a) => familyJoin(u, a.p_key),
     register_invited_parent(u, a) {
@@ -816,7 +854,7 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       const since = activeParent(u.id).joined_at;
       const seen = familySeen.get(u.id) ?? '';
       return familyEvents
-        .filter((e) => e.family_id === fam && e.created_at >= since && e.actor !== u.id)
+        .filter((e) => e.family_id === fam && e.created_at >= since && e.actor !== u.id && (!e.subject_player || follows(activeParent(u.id), e.subject_player)))
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .slice(0, 50)
         .map((e) => ({
@@ -918,8 +956,8 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       if (a.p_details && typeof a.p_details === 'object') {
         // supabase/onboarding.sql (clean_details): languages, who they coach, a small photo, the tips choice.
         const allowed = p.kind === 'coach'
-          ? ['club', 'city', 'yearsCoaching', 'certifications', 'bio', 'languages', 'coaches', 'photo', 'tips']
-          : p.holder === 'parent' ? ['parentName', 'city', 'tips'] : ['city', 'tips'];
+          ? ['club', 'city', 'yearsCoaching', 'certifications', 'bio', 'languages', 'coaches', 'photo', 'tips', 'phone']
+          : p.holder === 'parent' ? ['parentName', 'city', 'tips', 'phone', 'photo', 'familyActivity'] : ['city', 'tips', 'phone', 'photo'];
         const limits = { club: 80, city: 60, certifications: 200, bio: 300, parentName: 80, languages: 200, coaches: 60 };
         const d = { ...(p.details ?? {}) };
         for (const [k, v] of Object.entries(a.p_details)) {
@@ -931,6 +969,11 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
           } else if (k === 'tips') {
             if (val === 'yes') d[k] = val;
             else delete d[k];
+          } else if (k === 'familyActivity') {
+            if (val === 'off') d[k] = val;
+            else delete d[k];
+          } else if (k === 'phone') {
+            if (/^\+?[0-9 ()-]{6,24}$/.test(val)) d[k] = val;
           } else if (k === 'photo') {
             if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(val) && val.length <= 120000) d[k] = val;
           } else d[k] = val.slice(0, limits[k]);
@@ -1402,7 +1445,7 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
           u.service ||
           (old ? canUpdate(u, json.path, old.data, json.data) && canRead(u, json.path, old.data) : canInsert(u, json.path, json.data) && canRead(u, json.path, json.data));
         if (!ok) return send(403, { message: 'new row violates row-level security policy for table "docs"' });
-        putDoc(json.path, json.data);
+        appPutDoc(json.path, json.data);
         return send(201);
       }
       if (req.method === 'DELETE') {
@@ -1420,7 +1463,7 @@ export function startMockSupabase(port = 4300, ownerEmail = 'owner@example.com')
       }
       if (req.method === 'PATCH') {
         if (!filters.length) return send(400, { message: 'UPDATE requires a WHERE clause' });
-        for (const d of visible) if (u.service || canUpdate(u, d.path, d.data, json.data)) putDoc(d.path, json.data);
+        for (const d of visible) if (u.service || canUpdate(u, d.path, d.data, json.data)) appPutDoc(d.path, json.data);
         return send(204);
       }
     }

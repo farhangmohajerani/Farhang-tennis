@@ -86,10 +86,13 @@ mock.profiles.get(AYLIN).details = { ...mock.profiles.get(AYLIN).details, parent
 let ELA = '';
 await step('setup: Aylin adds a second child, Ela', async () => {
   await go(a, 'family-add');
-  await a.getByTestId('family-add').waitFor();
-  await a.fill('#child-first', 'Ela');
-  await a.selectOption('#child-year', String(new Date().getFullYear() - 11));
-  await a.getByTestId('child-save').click();
+  await a.getByTestId('first-name').fill('Ela');
+  await a.getByTestId('dob-day').fill('1');
+  await a.getByTestId('dob-month').fill('3');
+  await a.getByTestId('dob-year').fill(String(new Date().getFullYear() - 11));
+  await a.getByTestId('about-continue').click();
+  await a.getByTestId('game-continue').click();
+  await a.getByTestId('rank-skip').click();
   await a.getByTestId('family-page').waitFor();
   ELA = mock.familyChildren.find((c) => !c.removed_at && c.player_id.startsWith('kid-')).player_id;
 });

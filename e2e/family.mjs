@@ -20,8 +20,15 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const browser = await chromium.launch();
 let passed = 0;
 const errors = [];
+const pages = [];
 const step = async (name, fn) => {
-  await fn();
+  try {
+    await fn();
+  } catch (e) {
+    // A picture of every open page, to see what went wrong.
+    if (process.env.FAIL_SHOTS) for (const [i, p] of pages.entries()) await p.screenshot({ path: `${process.env.FAIL_SHOTS}/fail-${i}.png` }).catch(() => undefined);
+    throw e;
+  }
   passed++;
   console.log('  ✓ ' + name);
 };
@@ -33,6 +40,7 @@ async function person({ viewport = { width: 390, height: 844 }, lang = 'en', pat
     if (!localStorage.getItem('tennis-progress:prefs')) localStorage.setItem('tennis-progress:prefs', JSON.stringify({ lang: l }));
   }, lang);
   const page = await ctx.newPage();
+  pages.push(page);
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(URL_ + path);
   return page;
@@ -43,6 +51,10 @@ const shot = async (page, name) => {
   const style = await page.addStyleTag({ content: 'header, nav[aria-label="Main mobile"] { position: static !important; }' });
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
   await style.evaluate((el) => el.remove());
+};
+const expectSoon = async (fn, what) => {
+  for (let i = 0; i < 50 && !fn(); i++) await new Promise((res) => setTimeout(res, 100));
+  assert.ok(fn(), what);
 };
 const noOverflow = async (page, where) => {
   const w = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -64,10 +76,12 @@ async function signUp(page, { first, last, email, password = 'password123' }) {
 const a = await person();
 await signUp(a, { first: 'Deniz', last: 'Kaya', email: 'aylin@example.com' });
 const AYLIN = idOf('aylin@example.com');
+const DENIZ = () => mock.familyChildren.find((c) => !c.removed_at && !c.player_id.startsWith('kid-')).player_id;
 
 await step('settings show "Your family" with one child; the family page lists Deniz and Aylin as admin', async () => {
   await go(a, 'dashboard');
   await a.getByTestId('open-settings').click();
+  await a.getByTestId('settings').waitFor();
   await a.getByTestId('settings-your-family').getByText('1 child').waitFor();
   await a.getByTestId('settings-invite-parent').waitFor();
   await a.getByTestId('settings-your-family').click();
@@ -78,51 +92,64 @@ await step('settings show "Your family" with one child; the family page lists De
   await a.getByTestId('family-parent-you').getByText('Aylin Kaya (you)').waitFor();
   assert.equal(await a.getByTestId('your-name').count(), 0);
   assert.equal(mock.profiles.get(AYLIN).details.parentName, 'Aylin Kaya');
-  await a.getByText('Only you can invite or remove parents.').waitFor();
+  await a.getByText('Your children, and the people who can see their training, matches and progress.').waitFor();
   assert.equal(await a.getByTestId('family-leave').count(), 0, 'the admin has no "Leave" link');
   await noOverflow(a, 'family');
   await shot(a, '01-family-admin');
 });
 
 let ELA = '';
-await step('add a child: names and year are needed, the last name is suggested, Ela joins the player list', async () => {
+await step('add a child: the sign-up screens, the last name suggested; Ela joins the player list', async () => {
   await a.getByTestId('family-add-child').click();
-  await a.getByTestId('family-add').waitFor();
-  assert.equal(await a.locator('#child-last').inputValue(), 'Kaya', 'a sibling’s last name is filled in');
-  assert.equal(await a.getByTestId('child-save').isDisabled(), true);
-  await a.fill('#child-first', '  Ela  ');
-  assert.equal(await a.getByTestId('child-save').isDisabled(), true, 'the year is needed');
-  await a.selectOption('#child-year', String(new Date().getFullYear() - 10));
+  await a.getByTestId('first-name').waitFor();
+  assert.equal(await a.getByTestId('last-name').inputValue(), 'Kaya', 'a sibling’s last name is filled in');
+  await a.getByTestId('about-continue').click();
+  await a.getByTestId('problem').waitFor();
+  await a.getByTestId('first-name').fill('  Ela  ');
+  await a.getByTestId('dob-day').fill('5');
+  await a.getByTestId('dob-month').fill('6');
+  await a.getByTestId('dob-year').fill(String(new Date().getFullYear() - 10));
   await shot(a, '02-add-child');
-  await a.getByTestId('child-save').click();
+  await a.getByTestId('about-continue').click();
+  await a.getByTestId('game-continue').click();
+  await a.getByTestId('rank-skip').click();
   await a.getByTestId('family-page').waitFor();
   await a.getByTestId('family-children').getByText('Ela Kaya').waitFor();
   const kid = mock.familyChildren.find((c) => !c.removed_at && c.player_id.startsWith('kid-'));
   assert.ok(kid, 'a family_children row');
   ELA = kid.player_id;
+  assert.equal(mock.docs.get(`academy/data/players/${ELA}`).data.birthDate, `${new Date().getFullYear() - 10}-06-05`);
+  await go(a, 'dashboard');
   await a.waitForFunction(() => document.querySelectorAll('#player-select option').length === 2, null, { timeout: 8000 });
   assert.deepEqual((await players(a)).sort(), ['Deniz Kaya', 'Ela Kaya']);
 });
 
-await step('edit a child: hand and name are saved to Ela’s profile', async () => {
-  await a.getByTestId(`family-child-${ELA}`).click();
+await step('edit a child: each section opens its own screen; name and hand are saved to Ela’s profile', async () => {
+  await go(a, 'family');
+  await a.getByTestId(`family-child-${ELA}-edit`).click();
   await a.getByTestId('family-child').waitFor();
-  await a.getByTestId('child-hand-left').click();
-  await a.fill('#child-first', 'Elanur');
-  await shot(a, '03-edit-child');
-  await a.getByTestId('child-save').click();
-  await a.getByTestId('family-children').getByText('Elanur Kaya').waitFor();
+  await shot(a, '03-child');
+  await a.getByTestId('child-section-about').click();
+  await a.getByTestId('first-name').fill('Elanur');
+  await a.getByTestId('about-continue').click();
+  await a.getByTestId('family-child').getByText('Elanur Kaya').waitFor();
+  await a.getByTestId('child-section-game').click();
+  await a.getByTestId('hand-left').click();
+  await a.getByTestId('game-continue').click();
+  await a.getByTestId('family-child').waitFor();
   const doc = mock.docs.get(`academy/data/players/${ELA}`).data;
   assert.equal(doc.hand, 'left');
   assert.equal(doc.name, 'Elanur Kaya');
+  assert.ok(doc.birthDate, 'the date of birth is kept when another section is saved');
+  await a.getByTestId('back').click();
+  await a.getByTestId('family-children').getByText('Elanur Kaya').waitFor();
 });
 
 let link = '';
 let code = '';
 await step('invite a parent: a 6-character code, a 7-day link and the message to send', async () => {
   await go(a, 'family-invite');
-  await a.getByTestId('invite-make').click();
-  await a.getByTestId('invite-code').waitFor();
+  await a.getByTestId('invite-code').getByText(/^[A-Z0-9]{6}$/).waitFor();
   code = (await a.getByTestId('invite-code').textContent()).trim();
   assert.match(code, /^[A-HJ-NP-Z2-9]{6}$/);
   const msg = await a.getByTestId('invite-message').textContent();
@@ -155,9 +182,9 @@ await step('create the account with their own names: they join as a parent, with
   await r.fill('#inv-last', 'Kaya');
   await r.fill('#sb-email', 'reza@example.com');
   await r.fill('#sb-password', 'password123');
-  assert.equal(await r.getByTestId('invite-create').isDisabled(), true, 'guardian and privacy are needed');
+  await r.getByTestId('invite-create').click();
+  await r.getByTestId('problem').getByText('Tick the box to confirm you’re the parent or legal guardian.').waitFor();
   await r.getByTestId('invite-guardian').check();
-  await r.getByTestId('invite-privacy').check();
   await shot(r, '06-invite-account');
   await r.getByTestId('invite-create').click();
   await r.getByTestId('family-joined').waitFor();
@@ -187,7 +214,7 @@ await step('the second parent sees the family but cannot invite or remove; they 
 await step('the used link stops working', async () => {
   const c = await person({ path: link.slice(link.indexOf('#')) });
   await c.getByTestId('invite-gate-invalid').waitFor();
-  await c.getByText('This invite doesn’t work anymore').waitFor();
+  await c.getByText('This code doesn’t work anymore').waitFor();
   await shot(c, '09-invite-invalid');
   await c.getByTestId('invite-go-back').click();
   await c.getByTestId('auth-welcome').waitFor();
@@ -195,6 +222,7 @@ await step('the used link stops working', async () => {
 });
 
 await step('Aylin gets a notification: "Reza joined your family", and the count goes away once seen', async () => {
+  await go(a, 'dashboard');
   await a.reload();
   await app(a);
   await a.getByTestId('notices-count').getByText('1').waitFor();
@@ -203,6 +231,7 @@ await step('Aylin gets a notification: "Reza joined your family", and the count 
   await a.getByText('New', { exact: true }).waitFor();
   await shot(a, '10-notifications');
   await a.getByTestId('notices-count').waitFor({ state: 'detached' });
+  await go(a, 'dashboard');
   await a.reload();
   await app(a);
   assert.equal(await a.getByTestId('notices-count').count(), 0);
@@ -215,6 +244,7 @@ await step('Reza leaves the family: no more access to the children', async () =>
   await r.getByTestId('family-leave-confirm').waitFor();
   await r.getByText('You’ll stop seeing Deniz and Elanur’s training, matches and progress.').waitFor();
   await r.getByTestId('confirm-yes').click();
+  await app(r);
   await r.waitForFunction(() => document.querySelectorAll('#player-select option').length === 0, null, { timeout: 8000 });
   const row = mock.familyParents.find((x) => x.user_id === idOf('reza@example.com'));
   assert.ok(row.removed_at, 'marked as left, not deleted');
@@ -223,12 +253,10 @@ await step('Reza leaves the family: no more access to the children', async () =>
 });
 await step('a wrong code is refused; the new code from Aylin works (signed in)', async () => {
   await go(a, 'family-invite');
-  // The used invite is gone: Aylin makes a new one.
-  await a.getByTestId('invite-make').click();
-  await a.getByTestId('invite-code').waitFor();
+  // The used invite is gone: a new one is made when the page opens.
   const old = code;
+  await a.waitForFunction((o) => /^[A-Z0-9]{6}$/.test(document.querySelector('[data-testid=invite-code]')?.textContent?.trim() ?? '') && document.querySelector('[data-testid=invite-code]').textContent.trim() !== o, old);
   code = (await a.getByTestId('invite-code').textContent()).trim();
-  assert.notEqual(code, old);
   await r.getByTestId('family-have-code').click();
   await r.getByTestId('family-join').waitFor();
   await r.fill('#join-code', 'ZZZZZZ');
@@ -238,18 +266,45 @@ await step('a wrong code is refused; the new code from Aylin works (signed in)',
   await shot(r, '11-join-code');
   await r.getByTestId('join-submit').click();
   await r.getByTestId('family-joined').waitFor();
+  await r.getByTestId('joined-home').click();
+  await app(r);
   await r.waitForFunction(() => document.querySelectorAll('#player-select option').length === 2, null, { timeout: 8000 });
 });
 
 /* ---------- admin hand-over, removing a child and a parent ---------- */
-await step('Aylin makes Reza admin; Reza can now invite, Aylin cannot', async () => {
+await step('Aylin chooses the children Reza follows, then hands the admin role over before deleting her account', async () => {
   await go(a, 'family');
-  await a.getByTestId(`family-parent-${idOf('reza@example.com')}`).click();
+  await a.getByTestId(`family-parent-${idOf('reza@example.com')}-edit`).click();
   await a.getByTestId('family-parent').waitFor();
+  await a.getByTestId('parent-details').getByText('reza@example.com').waitFor();
+  await a.getByTestId('parent-details').getByText('Aylin Kaya (you)').waitFor();
   await shot(a, '12-parent');
-  await a.getByTestId('parent-make-admin').click();
-  await a.getByTestId('family-make-admin').waitFor();
-  await a.getByTestId('confirm-yes').click();
+  await a.getByTestId(`follow-${ELA}`).uncheck();
+  await a.getByTestId('parent-save').click();
+  await a.getByTestId('family-page').waitFor();
+  const REZA = idOf('reza@example.com');
+  assert.deepEqual(mock.familyParents.find((x) => x.user_id === REZA && !x.removed_at).children, [DENIZ()]);
+  await go(r, 'dashboard');
+  await r.reload();
+  await app(r);
+  // One child: no player picker, just Deniz.
+  await r.waitForFunction(() => document.querySelectorAll('#player-select option').length === 0, null, { timeout: 8000 });
+  await r.getByText('Deniz Kaya').first().waitFor();
+  assert.equal(await r.getByText('Elanur Kaya').count(), 0);
+  await a.getByTestId(`family-parent-${REZA}-edit`).click();
+  await a.getByTestId(`follow-${ELA}`).check();
+  await a.getByTestId('parent-save').click();
+  await a.getByTestId('family-page').waitFor();
+  assert.equal(mock.familyParents.find((x) => x.user_id === REZA && !x.removed_at).children, null, 'all children: null');
+  // Deleting the account: the admin chooses a new admin first.
+  await go(a, 'settings');
+  await a.getByTestId('settings-delete').click();
+  await a.getByTestId('change-admin').waitFor();
+  await shot(a, '12b-change-admin');
+  await a.getByTestId('admin-continue').click();
+  await a.getByTestId('delete-sheet').waitFor();
+  await a.getByTestId('delete-cancel').click();
+  await go(a, 'family');
   await a.getByTestId('family-page').waitFor();
   await a.getByTestId('family-leave').waitFor();
   assert.equal(await a.getByTestId('family-invite').count(), 0);
@@ -259,7 +314,7 @@ await step('Aylin makes Reza admin; Reza can now invite, Aylin cannot', async ()
   await r.getByTestId('family-parent-you').getByText('Parent · Admin').waitFor();
 });
 await step('the admin removes a child: marked as removed, gone for both parents', async () => {
-  await r.getByTestId(`family-child-${ELA}`).click();
+  await r.getByTestId(`family-child-${ELA}-edit`).click();
   await r.getByTestId('child-remove').click();
   await r.getByTestId('family-remove-child').waitFor();
   await r.getByRole('heading', { name: 'Remove Elanur from your family?' }).waitFor();
@@ -270,15 +325,17 @@ await step('the admin removes a child: marked as removed, gone for both parents'
   const row = mock.familyChildren.find((c) => c.player_id === ELA);
   assert.ok(row.removed_at, 'stamped, not deleted');
   assert.ok(mock.docs.has(`academy/data/players/${ELA}`), 'the player’s data is kept');
+  await go(a, 'dashboard');
   await a.reload();
   await app(a);
+  // The bell in the app's top bar counts the news.
+  await a.getByTestId('notices-count').waitFor();
   await go(a, 'family');
   await a.getByTestId('family-page').waitFor();
   assert.equal(await a.getByTestId(`family-child-${ELA}`).count(), 0);
-  await a.getByTestId('notices-count').waitFor();
 });
 await step('the admin removes the other parent: Aylin loses access straight away', async () => {
-  await r.getByTestId(`family-parent-${AYLIN}`).click();
+  await r.getByTestId(`family-parent-${AYLIN}-edit`).click();
   await r.getByTestId('parent-remove').click();
   await r.getByTestId('family-remove-parent').waitFor();
   await r.getByText('Aylin will lose access to Deniz straight away.').waitFor();
@@ -287,6 +344,7 @@ await step('the admin removes the other parent: Aylin loses access straight away
   await r.getByTestId('family-page').waitFor();
   assert.equal(await r.getByTestId(`family-parent-${AYLIN}`).count(), 0);
   assert.ok(mock.familyParents.find((x) => x.user_id === AYLIN).removed_at);
+  await go(a, 'dashboard');
   await a.reload();
   await app(a);
   await go(a, 'family');
@@ -296,7 +354,7 @@ await step('the admin removes the other parent: Aylin loses access straight away
 /* ---------- an invite link for someone who already has an account ---------- */
 await step('“Sign in to accept”: an existing account signs in and accepts the invite', async () => {
   await go(r, 'family-invite');
-  await r.getByTestId('invite-make').click();
+  await r.getByTestId('invite-message').getByText(/#join-/).waitFor();
   const msg = await r.getByTestId('invite-message').textContent();
   const l2 = /(#join-[0-9a-f]{64})/.exec(msg)[1];
   const b = await person({ path: l2 });
@@ -328,11 +386,38 @@ await step('Persian: the family page reads right to left and fits a 320px phone'
   await noOverflow(s, 'family fa 320');
   await shot(s, '15-family-fa');
   await go(s, 'family-invite');
-  await s.getByTestId('invite-make').click();
-  await s.getByTestId('invite-code').waitFor();
+  await s.getByTestId('invite-code').getByText(/^[A-Z0-9]{6}$/).waitFor();
   await noOverflow(s, 'invite fa 320');
   await shot(s, '16-invite-fa');
   await s.context().close();
+});
+
+await step('settings: family activity and email switches are saved; your profile saves your name and phone', async () => {
+  const REZA = idOf('reza@example.com');
+  await go(r, 'settings');
+  await r.getByTestId('settings').waitFor();
+  await r.getByTestId('settings-family-activity').uncheck();
+  await expectSoon(() => mock.profiles.get(REZA).details.familyActivity === 'off', 'family activity off');
+  await r.getByTestId('settings-tips').check();
+  await expectSoon(() => mock.profiles.get(REZA).details.tips === 'yes', 'email updates on');
+  await r.getByTestId('settings-your-plan').getByText('Free').waitFor();
+  await noOverflow(r, 'settings');
+  await shot(r, '18-settings');
+  await r.getByTestId('settings-profile').click();
+  await r.getByTestId('your-profile').waitFor();
+  assert.equal(await r.getByTestId('profile-first').inputValue(), 'Reza');
+  assert.equal(await r.getByTestId('profile-email').inputValue(), 'reza@example.com');
+  await r.getByTestId('profile-phone').fill('12');
+  await r.getByTestId('profile-save').click();
+  await r.getByTestId('field-error').first().waitFor();
+  await r.getByTestId('profile-phone').fill('+90 532 000 00 00');
+  await r.getByTestId('profile-last').fill('Kaya-Demir');
+  await shot(r, '19-your-profile');
+  await r.getByTestId('profile-save').click();
+  await r.getByTestId('settings').waitFor();
+  assert.equal(mock.profiles.get(REZA).details.phone, '+90 532 000 00 00');
+  assert.equal(mock.profiles.get(REZA).details.parentName, 'Reza Kaya-Demir');
+  assert.equal(mock.profiles.get(REZA).details.familyActivity, 'off', 'other details are kept');
 });
 
 await step('nothing was deleted, and no page errors', async () => {
@@ -352,9 +437,7 @@ await step('signing up with a family code: the code shows the family, the parent
   await z.getByTestId('sign-in').click();
   await app(z);
   await go(z, 'family-invite');
-  await z.getByTestId('invite-make').or(z.getByTestId('invite-code')).first().waitFor();
-  if (await z.getByTestId('invite-make').count()) await z.getByTestId('invite-make').click();
-  await z.getByTestId('invite-code').waitFor();
+  await z.getByTestId('invite-code').getByText(/^[A-Z0-9]{6}$/).waitFor();
   const c = (await z.getByTestId('invite-code').textContent()).trim();
   await z.context().close();
   const n = await person();

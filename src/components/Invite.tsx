@@ -9,8 +9,12 @@ import { CONSENT_VERSION, type CoachInviteInfo, type InviteInfo } from '../lib/s
 import { coachText } from '../lib/coachText';
 import { T, fa, friendly } from '../lib/authText';
 import { familyText, nameList } from '../lib/familyText';
-import { AuthPage, Check, EmailInput, Field, I, Message, PasswordInput, Rule, Svg, Title, cleanName, fieldCls, linkCls, namesOk, primaryCls, secondaryCls } from './Auth';
+import { AuthPage, I, Svg, Title, cleanName, namesOk, primaryCls, secondaryCls } from './Auth';
 import { PrivacyNoticeOverlay } from './PrivacyNotice';
+import { Screen, Top, Title as KTitle, Grow, Footer, Primary, Lime, ErrorLine, Avatar, S } from '../screens/kit';
+import { AgreeLine, FieldErr, NewPassword, ProblemBox, bad, col8, formStyle, inputStyle, type Errs } from '../screens/Signup';
+import { ST } from '../screens/signupText';
+import { BandFrame, InviteInvalidScreen, InviteLandingBody, bandNote } from '../screens/FamilyScreens';
 
 /** The invite to open after signing in (kept on this device until then). */
 export const PENDING_JOIN = 'tennis-progress:join';
@@ -71,6 +75,7 @@ export function InviteInvalidBody({ children }: { children?: ReactNode }) {
 
 type Step = 'loading' | 'landing' | 'account' | 'invalid';
 
+/** The invite link opened signed out (design rows "Invite" and "Other parent"): the invite, then your account. */
 export function InviteGate({
   token,
   auth,
@@ -93,10 +98,10 @@ export function InviteGate({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [guardian, setGuardian] = useState(false);
-  const [agree, setAgree] = useState(false);
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
+  const [errs, setErrs] = useState<Errs>({});
+  const [msg, setMsg] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -113,121 +118,138 @@ export function InviteGate({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  const kids = nameList(lang, info.children ?? []) || info.inviter || '';
-  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const pwLong = password.length >= 8;
-  const ready = namesOk(first, last) && emailOk && pwLong && guardian && agree;
+  const kidList = info.children ?? [];
+  const kids = nameList(lang, kidList) || info.inviter || '';
+  const check = (): Errs => {
+    const e: Errs = {};
+    if (!namesOk(first, last)) e['inv-first'] = fa ? 'نام و نام خانوادگی خود را بنویسید.' : 'Enter your first and last name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) e['sb-email'] = ST.errEmail;
+    if (password.length < 8) e['sb-password'] = ST.errPw;
+    if (!guardian) e.guardian = fa ? 'برای تأیید اینکه والد یا سرپرست قانونی هستید، کادر را علامت بزنید.' : 'Tick the box to confirm you’re the parent or legal guardian.';
+    return e;
+  };
+  const create = () => {
+    const e = check();
+    setErrs(e);
+    if (Object.keys(e).length || busy) return;
+    setBusy(true);
+    setMsg('');
+    const profile = { firstName: cleanName(first), lastName: cleanName(last), kind: 'family' as const, consent: CONSENT_VERSION, invite: token };
+    auth
+      .signUp(email.trim(), password, 'parent', profile)
+      .catch(async (err) => {
+        // Accounts are confirmed automatically on the server; sign straight in.
+        if (/confirm/i.test(err instanceof Error ? err.message : String(err))) await auth.signIn(email.trim(), password);
+        else throw err;
+      })
+      .then(onDone)
+      .catch((err) => setMsg(friendly(err instanceof Error ? err.message : String(err))))
+      .finally(() => setBusy(false));
+  };
 
   let page: ReactNode;
   if (step === 'loading') {
     page = (
-      <AuthPage testId="invite-loading">
-        <p className="mt-10 text-center text-muted">{f('loading')}</p>
-      </AuthPage>
+      <Screen band testId="invite-loading">
+        <p style={{ margin: '40vh 24px 0', textAlign: 'center' }}>{f('loading')}</p>
+      </Screen>
     );
   } else if (step === 'invalid') {
     page = (
-      <AuthPage
-        testId="invite-gate-invalid"
-        actions={
-          <button type="button" className={secondaryCls} onClick={onLeave} data-testid="invite-go-back">
-            {f('goBack')}
-          </button>
-        }
-      >
-        <div className="mt-6">
-          <InviteInvalidBody />
-        </div>
-      </AuthPage>
+      <div data-testid="invite-gate-invalid">
+        <InviteInvalidScreen onBack={onLeave} />
+      </div>
     );
   } else if (step === 'landing') {
     page = (
-      <AuthPage
+      <BandFrame
         testId="invite-landing"
         actions={
           <>
-            <button type="button" className={primaryCls} onClick={() => setStep('account')} data-testid="invite-accept">
+            <Lime onClick={() => setStep('account')} testId="invite-accept">
               {f('accept')}
-            </button>
-            <button type="button" className={secondaryCls} onClick={onLeave} data-testid="invite-not-me">
+            </Lime>
+            <button type="button" onClick={onLeave} data-testid="invite-not-me" style={{ height: 48, border: 0, background: 'transparent', color: 'var(--tp-band-ink)', fontFamily: 'inherit', fontWeight: 700, fontSize: 17, textDecoration: 'underline', cursor: 'pointer' }}>
               {f('notMe')}
             </button>
-            <p className="m-0 text-center text-[14px] text-muted">{f('once')}</p>
+            <p style={bandNote}>{f('once')}</p>
           </>
         }
       >
-        <div className="mt-6">
-          <InviteCard info={info} />
-        </div>
-      </AuthPage>
+        <InviteLandingBody info={info} />
+      </BandFrame>
     );
   } else {
+    const nameErr = errs['inv-first'];
     page = (
-      <AuthPage testId="invite-account" onBack={() => setStep('landing')}>
-        <p className="mt-2 text-[14px] font-bold text-muted">{f('lastStep')}</p>
-        <Title title={f('acctTitle')} sub={f('joining', { children: kids })} />
+      <Screen testId="invite-account">
+        <Top onBack={() => setStep('landing')} />
+        <KTitle
+          eyebrow={f('lastStep')}
+          title={f('acctTitle')}
+          lead={
+            <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Avatar name={kidList[0] ?? kids} size={32} fontSize={15} />
+              {f('joining', { children: kids })}
+            </span>
+          }
+        />
+        <ProblemBox errs={errs} />
         <form
-          className="mt-6 flex flex-col gap-4"
+          style={formStyle}
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (!ready || busy) return;
-            setBusy(true);
-            setMsg(null);
-            const profile = { firstName: cleanName(first), lastName: cleanName(last), kind: 'family' as const, consent: CONSENT_VERSION, invite: token };
-            auth
-              .signUp(email.trim(), password, 'parent', profile)
-              .catch(async (err) => {
-                // Accounts are confirmed automatically on the server; sign straight in.
-                if (/confirm/i.test(err instanceof Error ? err.message : String(err))) await auth.signIn(email.trim(), password);
-                else throw err;
-              })
-              .then(onDone)
-              .catch((err) => {
-                const text = friendly(err instanceof Error ? err.message : String(err));
-                setMsg({ text, bad: text !== T.checkEmail });
-              })
-              .finally(() => setBusy(false));
+            create();
           }}
         >
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={f('firstName')}>
-              <input id="inv-first" className={fieldCls} value={first} onChange={(e) => setFirst(e.target.value)} autoComplete="given-name" maxLength={40} />
-            </Field>
-            <Field label={f('lastName')}>
-              <input id="inv-last" className={fieldCls} value={last} onChange={(e) => setLast(e.target.value)} autoComplete="family-name" maxLength={40} />
-            </Field>
+          <div style={col8}>
+            <FieldErr id="inv-name-err">{nameErr}</FieldErr>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+              <div style={col8}>
+                <label htmlFor="inv-first" style={S.label}>
+                  {f('firstName')}
+                </label>
+                <input id="inv-first" value={first} onChange={(e) => setFirst(e.target.value)} autoComplete="given-name" maxLength={40} aria-invalid={nameErr ? true : undefined} style={inputStyle(!!nameErr)} />
+              </div>
+              <div style={col8}>
+                <label htmlFor="inv-last" style={S.label}>
+                  {f('lastName')}
+                </label>
+                <input id="inv-last" value={last} onChange={(e) => setLast(e.target.value)} autoComplete="family-name" maxLength={40} aria-invalid={nameErr ? true : undefined} style={inputStyle(!!nameErr)} />
+              </div>
+            </div>
           </div>
-          <Field label={T.email} hint={T.emailWhy}>
-            <EmailInput value={email} onChange={setEmail} />
-          </Field>
-          <Field label={T.passwordLabel}>
-            <PasswordInput id="sb-password" value={password} onChange={setPassword} autoComplete="new-password" />
-          </Field>
-          <ul className="-mt-1 m-0 list-none p-0">
-            <Rule ok={pwLong} text={T.ruleLen} testId="rule-len" />
-          </ul>
-          <Check checked={guardian} onChange={setGuardian} testId="invite-guardian">
-            <span className="font-bold">{f('guardian', { children: kids })}</span> <span className="text-muted">{T.cRequired}</span>
-          </Check>
-          <Check checked={agree} onChange={setAgree} testId="invite-privacy">
-            <span className="font-bold">{T.cAgree}</span> <span className="text-muted">{T.cRequired}</span>
-            <button type="button" className={`${linkCls} mt-1 block text-[15px]`} onClick={(e) => { e.preventDefault(); setReading(true); }}>
-              {T.cReadNotice}
-            </button>
-          </Check>
-          <Message msg={msg} />
-          <button type="submit" disabled={!ready || busy} className={`${primaryCls} mt-2`} data-testid="invite-create">
+          <div style={col8}>
+            <label htmlFor="sb-email" style={S.label}>
+              {ST.email}
+            </label>
+            <FieldErr id="sb-email-err">{errs['sb-email']}</FieldErr>
+            <input id="sb-email" type="email" inputMode="email" dir="ltr" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={errs['sb-email'] ? true : undefined} style={inputStyle(!!errs['sb-email'])} />
+          </div>
+          <NewPassword id="sb-password" value={password} onChange={setPassword} err={errs['sb-password']} />
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '14px 16px', border: errs.guardian ? bad : '2px solid var(--tp-ink)', borderRadius: 14, background: 'var(--tp-surface)', fontSize: 16, lineHeight: 1.45, cursor: 'pointer' }}>
+            <input id="guardian" type="checkbox" checked={guardian} onChange={(e) => setGuardian(e.target.checked)} data-testid="invite-guardian" style={{ width: 24, height: 24, margin: '1px 0 0', flexShrink: 0, accentColor: 'var(--tp-ink)' }} />
+            <span>{f('guardian', { children: kids })}</span>
+          </label>
+          {msg && <ErrorLine style={{ margin: 0 }} testId="invite-error">{msg}</ErrorLine>}
+          <button type="submit" hidden />
+        </form>
+        <Grow />
+        <Footer>
+          <AgreeLine onRead={() => setReading(true)} />
+          <Primary disabled={busy} onClick={create} testId="invite-create">
             {busy ? '…' : f('createAccount')}
-          </button>
-          <p className="text-center text-[16px]">
+          </Primary>
+          <p style={{ margin: 0, textAlign: 'center', fontSize: 15 }}>
             {T.alreadyHave}{' '}
-            <button type="button" className={linkCls} onClick={onSignIn} data-testid="invite-sign-in">
+            <button type="button" onClick={onSignIn} data-testid="invite-sign-in" style={{ display: 'inline-block', padding: '12px 4px', fontWeight: 700, border: 0, background: 'transparent', color: 'var(--tp-ink)', textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit', fontSize: 'inherit' }}>
               {f('signInAccept')}
             </button>
           </p>
-        </form>
+        </Footer>
         {reading && <PrivacyNoticeOverlay lang={lang} onClose={() => setReading(false)} closeLabel={T.close} />}
-      </AuthPage>
+      </Screen>
     );
   }
   // Each screen is its own tree, so a button is never reused as another screen's submit button.

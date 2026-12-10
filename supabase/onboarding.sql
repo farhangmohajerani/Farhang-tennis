@@ -96,9 +96,9 @@ declare
   k text;
   val text;
   allowed text[] := case
-    when p_kind = 'coach' then array['club', 'city', 'yearsCoaching', 'certifications', 'bio', 'languages', 'coaches', 'photo', 'tips']
-    when p_holder = 'parent' then array['parentName', 'city', 'tips']
-    else array['city', 'tips'] end;
+    when p_kind = 'coach' then array['club', 'city', 'yearsCoaching', 'certifications', 'bio', 'languages', 'coaches', 'photo', 'tips', 'phone']
+    when p_holder = 'parent' then array['parentName', 'city', 'tips', 'phone', 'photo', 'familyActivity']
+    else array['city', 'tips', 'phone', 'photo'] end;
   limits jsonb := '{"club":80,"city":60,"certifications":200,"bio":300,"parentName":80,"languages":200,"coaches":60}';
 begin
   if p_new is null or jsonb_typeof(p_new) <> 'object' then return v; end if;
@@ -111,6 +111,11 @@ begin
       if val in ('0-2', '3-5', '6-10', '10+') then v := v || jsonb_build_object(k, val); end if;
     elsif k = 'tips' then
       if val = 'yes' then v := v || jsonb_build_object(k, val); else v := v - k; end if;
+    elsif k = 'familyActivity' then
+      -- Notifications about the family are on unless turned off.
+      if val = 'off' then v := v || jsonb_build_object(k, val); else v := v - k; end if;
+    elsif k = 'phone' then
+      if val ~ '^\+?[0-9 ()-]{6,24}$' then v := v || jsonb_build_object(k, val); end if;
     elsif k = 'photo' then
       -- A small picture (the app makes it 256 pixels wide), never a link to somewhere else.
       if val ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$' and char_length(val) <= 120000 then
