@@ -344,6 +344,14 @@ body::before {
   display: inline;
   vertical-align: baseline;
 }
+/* The app's older cards placed inside a design screen keep the app's own rules. */
+.dk .nodk, .dk .nodk *, .dk .nodk *::before, .dk .nodk *::after {
+  box-sizing: border-box;
+}
+.dk .nodk svg {
+  display: block;
+  vertical-align: middle;
+}
 .dk a {
   color: var(--tp-ink);
   text-decoration: underline;

@@ -67,6 +67,7 @@ export const P = {
   chart: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   players: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5M16 4.5a3.5 3.5 0 0 1 0 7M18 13.7c2.1.8 3.5 3 3.5 6.3" /></>,
   drills: <path d="M4 6h16M4 12h16M4 18h10" />,
+  search: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>,
 };
 
 /* ───────── page frame ───────── */
@@ -264,11 +265,12 @@ export function Brand({ size = 20, lime }: { size?: number; lime?: boolean }) {
 }
 
 /** Brand, the bell and your first letter (opens Settings), as on the home screens. */
-export function AppTop({ initial, unread, onBell, onMe }: { initial: string; unread: number; onBell: () => void; onMe: () => void }) {
+export function AppTop({ initial, unread, onBell, onMe }: { initial: string; unread: number; onBell?: () => void; onMe: () => void }) {
   return (
     <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px 0' }} data-testid="app-top">
       <Brand size={19} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        {onBell && (
         <button
           type="button"
           onClick={onBell}
@@ -279,6 +281,7 @@ export function AppTop({ initial, unread, onBell, onMe }: { initial: string; unr
           <Icon d={P.bell} />
           {unread > 0 && <span aria-hidden="true" data-testid="bell-dot" style={{ position: 'absolute', top: 9, insetInlineEnd: 9, width: 10, height: 10, borderRadius: 999, background: 'var(--tp-bad)', border: '2px solid var(--tp-bg)' }} />}
         </button>
+        )}
         <button type="button" onClick={onMe} aria-label={L('Settings', 'تنظیمات')} style={{ width: 48, height: 48, display: 'grid', placeItems: 'center', border: 0, padding: 0, background: 'transparent', cursor: 'pointer' }} data-testid="open-settings">
           <Avatar name={initial} size={36} fontSize={16} bg="var(--tp-avatar)" color="var(--tp-ink)" />
         </button>

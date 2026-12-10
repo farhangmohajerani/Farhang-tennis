@@ -14,10 +14,13 @@ import { getSocial } from '../lib/social';
 import { useIncomingCount, useMe } from './Social';
 import { SettingsModal } from './Settings';
 import { LiveAlert } from './Onboarding';
-import { FamilyBell } from '../pages/Family';
+import { FamilyBell, useFamilyUnseen } from '../pages/Family';
 import { useCoachRequestCount } from '../pages/Coaches';
 import { coachText } from '../lib/coachText';
 import { familyText } from '../lib/familyText';
+import { homeText } from '../lib/homeText';
+import { AppTop, BottomNav, type NavKind } from '../screens/kit';
+import { PlayerTabs } from '../screens/HomeScreens';
 
 /** familyKey: the label a signed-in family sees (their home, their plan). */
 export const NAV: { name: string; key: DictKey; roles: Role[]; familyKey?: DictKey }[] = [
@@ -83,6 +86,67 @@ export function Layout({ route, children }: { route: string; children: ReactNode
   );
   const newVersion = useNewVersion();
   const build = currentBuild();
+  const isCoach = !!social && social.me.kind === 'coach';
+  const familyUnseen = useFamilyUnseen(isFamily && !!me && me.holder !== 'player');
+  const coachRequests = useCoachRequestCount();
+
+  const updateBanner = newVersion && (
+    <div className="fixed inset-x-0 z-40 flex justify-center px-4" style={{ bottom: 'calc(78px + env(safe-area-inset-bottom, 0px))' }}>
+      <button
+        type="button"
+        onClick={() => reloadTo(newVersion)}
+        className="inline-flex items-center gap-2 rounded-full bg-band px-4 py-2.5 text-sm font-semibold text-band-ink shadow-lg"
+        data-testid="update-banner"
+      >
+        <span aria-hidden="true">↻</span>
+        {t('updateReady')}
+        <span className="text-accent">{t('updateNow')}</span>
+      </button>
+    </div>
+  );
+
+  // The online app: the design's top bar (brand, bell, you) and bottom bar on every page.
+  if (social && me) {
+    const kind: NavKind = isCoach ? 'coach' : 'family';
+    const home = route === 'dashboard';
+    const matchy = ['matches', 'tournaments', 'match', 'newmatch', 'tournament'].includes(route);
+    const active = matchy ? 'matches' : route === 'drill' ? 'library' : route;
+    // Pages about one player: tabs to switch (a parent's children, a coach's players).
+    const perPlayer = ['parent', 'progress', 'matches', 'tournaments', 'planner'].includes(route) && state.players.length > 1;
+    const bell = isCoach ? { n: coachRequests + requests, go: () => navigate('coaching') } : me.holder !== 'player' ? { n: familyUnseen, go: () => navigate('family-notices') } : null;
+    const width = home ? 480 : 1152;
+    return (
+      <div className="flex min-h-[100dvh] flex-col" style={{ background: 'var(--tp-bg)' }}>
+        <div className="dk" dir={lang === 'fa' ? 'rtl' : 'ltr'} style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+          <div style={{ maxWidth: width, margin: '0 auto' }}>
+            <AppTop initial={((me.kind === 'family' && me.holder !== 'player' ? me.details.parentName || me.firstName : '') || me.displayName).trim().charAt(0).toUpperCase() || '·'} unread={bell?.n ?? 0} onBell={bell?.go} onMe={() => navigate('settings')} />
+            {perPlayer && (
+              <PlayerTabs players={state.players} active={player?.id ?? ''} onPick={(id) => dispatch({ type: 'setActivePlayer', id })} label={homeText(lang)(isCoach ? 'playerTabs' : 'childTabs')} />
+            )}
+          </div>
+        </div>
+        {playersOpen && <PlayersModal open={playersOpen} onClose={() => setPlayersOpen(false)} />}
+        <LiveAlert route={route} />
+        <main className={home ? 'w-full flex-1' : 'gutter mx-auto w-full max-w-6xl flex-1 pt-4 pb-8'} style={home ? { maxWidth: width, margin: '0 auto' } : undefined}>
+          {home ? (
+            <div className="dk" dir={lang === 'fa' ? 'rtl' : 'ltr'}>
+              {children}
+            </div>
+          ) : (
+            children
+          )}
+        </main>
+        {saveStatus === 'error' && (
+          <p className="gutter mx-auto w-full max-w-6xl pb-3 text-sm font-semibold text-bad" role="alert" data-testid="save-status">
+            {t('syncError', { msg: saveError === 'not_connected' ? t('changeNotSaved') : saveError ?? '' })}
+          </p>
+        )}
+        <BottomNav kind={kind} active={active} />
+        {updateBanner}
+        <Toasts />
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-[100dvh] flex-col">
@@ -323,20 +387,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
           })}
         </ul>
       </nav>
-      {newVersion && (
-        <div className="fixed inset-x-0 z-40 flex justify-center px-4" style={{ bottom: 'calc(78px + env(safe-area-inset-bottom, 0px))' }}>
-          <button
-            type="button"
-            onClick={() => reloadTo(newVersion)}
-            className="inline-flex items-center gap-2 rounded-full bg-band px-4 py-2.5 text-sm font-semibold text-band-ink shadow-lg"
-            data-testid="update-banner"
-          >
-            <span aria-hidden="true">↻</span>
-            {t('updateReady')}
-            <span className="text-accent">{t('updateNow')}</span>
-          </button>
-        </div>
-      )}
+      {updateBanner}
       <Toasts />
     </div>
   );

@@ -48,7 +48,7 @@ async function person({ viewport = { width: 390, height: 844 }, lang = 'en', pat
 const shot = async (page, name) => {
   if (!SHOTS) return;
   // A full-page picture: the sticky top bar and the fixed bottom bar stay at the top and the end.
-  const style = await page.addStyleTag({ content: 'header, nav[aria-label="Main mobile"] { position: static !important; }' });
+  const style = await page.addStyleTag({ content: 'header, [data-testid="bottom-nav"] { position: static !important; }' });
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
   await style.evaluate((el) => el.remove());
 };
@@ -61,11 +61,12 @@ const noOverflow = async (page, where) => {
   assert.ok(w <= 0, `${where}: page is ${w}px wider than the screen`);
 };
 const idOf = (email) => mock.users.get(email).id;
-const app = (page) => page.locator('nav[aria-label="Main mobile"]').waitFor();
+const app = (page) => page.locator('[data-testid="app-top"]').waitFor();
 const go = async (page, hash) => {
   await page.evaluate((h) => (window.location.hash = h), hash);
 };
-const players = (page) => page.locator('#player-select option').allTextContents();
+// The child tabs on home (only when there are two or more children): first names.
+const players = (page) => page.locator('[data-testid^="player-tab-"]').allTextContents();
 
 async function signUp(page, { first, last, email, password = 'password123' }) {
   await signUpFlow(page, { kind: typeof kind === 'string' ? kind : 'family', first, last, email, password });
@@ -123,8 +124,8 @@ await step('add a child: the sign-up screens, the last name suggested; Ela joins
   assert.equal(mock.docs.get(`academy/data/players/${ELA}`).data.birthDate, `${new Date().getFullYear() - 10}-06-05`);
   assert.equal(mock.docs.get(`academy/data/players/${ELA}`).data.utr ?? null, null, 'skipped rankings are not saved');
   await go(a, 'dashboard');
-  await a.waitForFunction(() => document.querySelectorAll('#player-select option').length === 2, null, { timeout: 8000 });
-  assert.deepEqual((await players(a)).sort(), ['Deniz Kaya', 'Ela Kaya']);
+  await a.waitForFunction(() => document.querySelectorAll('[data-testid^="player-tab-"]').length === 2, null, { timeout: 8000 });
+  assert.deepEqual((await players(a)).sort(), ['Deniz', 'Ela']);
 });
 
 await step('edit a child: each section opens its own screen; name and hand are saved to Ela’s profile', async () => {
@@ -199,8 +200,8 @@ await step('create the account with their own names: they join as a parent, with
   assert.equal(mock.docs.has(`academy/data/players/${REZA}`), false, 'no player is made for the second parent');
   assert.equal(mock.profiles.get(REZA).holder, 'parent');
   await r.getByTestId('joined-home').click();
-  await r.waitForFunction(() => document.querySelectorAll('#player-select option').length === 2, null, { timeout: 8000 });
-  assert.deepEqual((await players(r)).sort(), ['Deniz Kaya', 'Elanur Kaya']);
+  await r.waitForFunction(() => document.querySelectorAll('[data-testid^="player-tab-"]').length === 2, null, { timeout: 8000 });
+  assert.deepEqual((await players(r)).sort(), ['Deniz', 'Elanur']);
 });
 await step('the second parent sees the family but cannot invite or remove; they can leave', async () => {
   await go(r, 'family');
@@ -228,16 +229,16 @@ await step('Aylin gets a notification: "Reza joined your family", and the count 
   await go(a, 'dashboard');
   await a.reload();
   await app(a);
-  await a.getByTestId('notices-count').getByText('1').waitFor();
-  await a.getByTestId('open-notices').click();
+  await a.getByRole('button', { name: 'Notifications, 1 new' }).waitFor();
+  await a.getByTestId('bell').click();
   await a.getByTestId('family-notices').getByText('Reza Kaya joined your family.').waitFor();
   await a.getByText('New', { exact: true }).waitFor();
   await shot(a, '10-notifications');
-  await a.getByTestId('notices-count').waitFor({ state: 'detached' });
+  await a.getByTestId('family-notices').waitFor();
   await go(a, 'dashboard');
   await a.reload();
   await app(a);
-  assert.equal(await a.getByTestId('notices-count').count(), 0);
+  assert.equal(await a.getByTestId('bell-dot').count(), 0);
 });
 
 /* ---------- leave, then join again with a code ---------- */
@@ -248,7 +249,7 @@ await step('Reza leaves the family: no more access to the children', async () =>
   await r.getByText('You’ll stop seeing Deniz and Elanur’s training, matches and progress.').waitFor();
   await r.getByTestId('confirm-yes').click();
   await app(r);
-  await r.waitForFunction(() => document.querySelectorAll('#player-select option').length === 0, null, { timeout: 8000 });
+  await r.waitForFunction(() => document.querySelectorAll('[data-testid^="player-tab-"]').length === 0, null, { timeout: 8000 });
   const row = mock.familyParents.find((x) => x.user_id === idOf('reza@example.com'));
   assert.ok(row.removed_at, 'marked as left, not deleted');
   await go(r, 'family');
@@ -271,7 +272,7 @@ await step('a wrong code is refused; the new code from Aylin works (signed in)',
   await r.getByTestId('family-joined').waitFor();
   await r.getByTestId('joined-home').click();
   await app(r);
-  await r.waitForFunction(() => document.querySelectorAll('#player-select option').length === 2, null, { timeout: 8000 });
+  await r.waitForFunction(() => document.querySelectorAll('[data-testid^="player-tab-"]').length === 2, null, { timeout: 8000 });
 });
 
 /* ---------- admin hand-over, removing a child and a parent ---------- */
@@ -290,10 +291,10 @@ await step('Aylin chooses the children Reza follows, then hands the admin role o
   await go(r, 'dashboard');
   await r.reload();
   await app(r);
-  // One child: no player picker, just Deniz.
-  await r.waitForFunction(() => document.querySelectorAll('#player-select option').length === 0, null, { timeout: 8000 });
-  await r.getByText('Deniz Kaya').first().waitFor();
-  assert.equal(await r.getByText('Elanur Kaya').count(), 0);
+  // One child: no child tabs, just Deniz.
+  await r.waitForFunction(() => document.querySelectorAll('[data-testid^="player-tab-"]').length === 0, null, { timeout: 8000 });
+  await r.getByTestId('find-coach-card').getByText('Deniz', { exact: true }).waitFor();
+  assert.equal(await r.getByText('Elanur').count(), 0);
   await a.getByTestId(`family-parent-${REZA}-edit`).click();
   await a.getByTestId(`follow-${ELA}`).check();
   await a.getByTestId('parent-save').click();
@@ -332,7 +333,7 @@ await step('the admin removes a child: marked as removed, gone for both parents'
   await a.reload();
   await app(a);
   // The bell in the app's top bar counts the news.
-  await a.getByTestId('notices-count').waitFor();
+  await a.getByTestId('bell-dot').waitFor();
   await go(a, 'family');
   await a.getByTestId('family-page').waitFor();
   assert.equal(await a.getByTestId(`family-child-${ELA}`).count(), 0);

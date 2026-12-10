@@ -1,0 +1,462 @@
+/**
+ * Home and the app's bars (online version), against e2e/mock-supabase.mjs: a parent with two children
+ * (tabs, live match, next session with time and court, progress against the first test, last session,
+ * next tournament, a request waiting), an adult player (goal, last match), and the coach's "Today"
+ * (sessions with Log now / Start / Logged, needs your attention, this week, tournaments), the planner's
+ * start time and court, Persian and a 320px phone.
+ *   OUT_DIR=e2e/.sb-build SUPABASE_URL=http://localhost:4300 SUPABASE_ANON_KEY=test node scripts/build.mjs
+ *   node e2e/home.mjs            (SHOTS=dir to keep a screenshot of every screen)
+ */
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { serve } from '../scripts/serve.mjs';
+import { startMockSupabase } from './mock-supabase.mjs';
+import { signUpFlow } from './signup.mjs';
+
+const mock = await startMockSupabase(4300, 'owner@example.com');
+const site = await serve(new URL('./.sb-build', import.meta.url).pathname, 4301);
+const URL_ = 'http://localhost:4301/';
+const SHOTS = process.env.SHOTS;
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+const browser = await chromium.launch();
+let passed = 0;
+const errors = [];
+const step = async (name, fn) => {
+  await fn();
+  passed++;
+  console.log('  ✓ ' + name);
+};
+async function person({ viewport = { width: 390, height: 844 }, lang = 'en' } = {}) {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: SHOTS ? 2 : 1 });
+  await ctx.route(/fonts\./, (r) => r.abort());
+  await ctx.addInitScript((l) => {
+    if (!localStorage.getItem('tennis-progress:prefs')) localStorage.setItem('tennis-progress:prefs', JSON.stringify({ lang: l }));
+  }, lang);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(URL_);
+  return page;
+}
+const shot = async (page, name) => {
+  if (!SHOTS) return;
+  const style = await page.addStyleTag({ content: '[data-testid="bottom-nav"] { position: static !important; }' });
+  const vp = page.viewportSize();
+  const h = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (h > vp.height) await page.setViewportSize({ width: vp.width, height: h });
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+  await page.setViewportSize(vp);
+  await style.evaluate((el) => el.remove());
+};
+const noOverflow = async (page, where) => {
+  const w = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(w <= 0, `${where}: page is ${w}px wider than the screen`);
+};
+const idOf = (email) => mock.users.get(email).id;
+const app = (page) => page.locator('[data-testid="app-top"]').waitFor();
+const go = (page, hash) => page.evaluate((h) => (window.location.hash = h), hash);
+const reload = async (page) => {
+  await go(page, 'dashboard');
+  await page.reload();
+  await app(page);
+};
+
+/* ---------- dates ---------- */
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const day = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return iso(d);
+};
+const TODAY = day(0);
+const short = (s) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${s}T12:00:00`));
+
+/* ---------- people ---------- */
+const m = await person();
+await signUpFlow(m, { kind: 'coach', first: 'Mert', last: 'Aksoy', email: 'mert@example.com' });
+await app(m);
+const MERT = idOf('mert@example.com');
+Object.assign(mock.profiles.get(MERT), { details: { club: 'Topspin Tennis Academy', city: 'Izmir' } });
+
+const a = await person();
+await signUpFlow(a, { first: 'Deniz', last: 'Kaya', email: 'aylin@example.com' });
+await app(a);
+const AYLIN = idOf('aylin@example.com');
+mock.profiles.get(AYLIN).details = { ...mock.profiles.get(AYLIN).details, parentName: 'Aylin Kaya' };
+let ELA = '';
+await step('setup: Aylin adds Ela; home shows one tab per child', async () => {
+  await go(a, 'family-add');
+  await a.getByTestId('first-name').fill('Ela');
+  await a.getByTestId('dob-day').fill('1');
+  await a.getByTestId('dob-month').fill('3');
+  await a.getByTestId('dob-year').fill(String(new Date().getFullYear() - 11));
+  await a.getByTestId('about-continue').click();
+  await a.getByTestId('game-continue').click();
+  await a.getByTestId('rank-skip').click();
+  await a.getByTestId('family-page').waitFor();
+  ELA = mock.familyChildren.find((c) => !c.removed_at && c.player_id.startsWith('kid-')).player_id;
+  await go(a, 'dashboard');
+  await a.getByTestId(`player-tab-${AYLIN}`).waitFor();
+  await a.getByTestId(`player-tab-${ELA}`).waitFor();
+});
+
+const c = await person();
+await signUpFlow(c, { kind: 'player', first: 'Can', last: 'Demir', email: 'can@example.com' });
+await app(c);
+const CAN = idOf('can@example.com');
+
+/* ---------- what the coach planned, logged and charted (put straight into the mock database) ---------- */
+const put = (path, data) => mock.docs.set(path, { path, parent: path.split('/').slice(0, -1).join('/'), data, updated_at: new Date().toISOString() });
+const now = new Date().toISOString();
+const plan = (id, playerId, sessions) =>
+  put(`academy/data/plans/${id}`, {
+    id,
+    playerId,
+    name: 'Spring block',
+    priority: '',
+    owner: 'coach',
+    sharedWithCoachId: null,
+    createdAt: now,
+    sessions,
+    createdBy: MERT,
+    createdByName: 'Mert Aksoy',
+  });
+const session = (id, index, date, status, extra = {}) => ({ id, index, date, title: `Session ${index}`, focus: '', items: [], status, coachNote: '', kind: 'training', ...extra });
+const log = (id, playerId, drillId, sessionId, date, context, successful) =>
+  put(`academy/data/logs/${id}`, {
+    id,
+    playerId,
+    drillId,
+    sessionId,
+    date,
+    context,
+    eligible: 10,
+    attempts: 10,
+    correctDecisions: 8,
+    successful,
+    errors: {},
+    notes: '',
+    createdAt: `${date}T10:00:00.000Z`,
+    createdBy: MERT,
+  });
+const FMT = { sets: 3, games: 6, finalSet: 'full', noAd: false };
+const match = (id, playerId, extra) =>
+  put(`academy/data/matches/${id}`, {
+    id,
+    playerId,
+    date: TODAY,
+    kind: 'practice',
+    tournamentId: null,
+    round: null,
+    opponent: '',
+    opponentRating: '',
+    opponentHand: null,
+    surface: null,
+    indoor: false,
+    format: FMT,
+    firstServer: 'p',
+    mode: 'score',
+    points: [],
+    oppNet: [],
+    sets: [],
+    status: 'done',
+    endReason: 'completed',
+    winner: null,
+    notes: '',
+    ai: null,
+    createdAt: now,
+    updatedAt: now,
+    createdBy: MERT,
+    ...extra,
+  });
+const tour = (id, playerId, name, start, end, surface) =>
+  put(`academy/data/tournaments/${id}`, { id, playerId, name, start, end, location: '', category: '', surface, indoor: false, aim: 'both', goals: [], notes: '', result: null });
+
+await step('setup: Mert coaches Deniz and Can; Ela’s request is waiting; plans, logs, matches and tournaments', async () => {
+  const cp = (player, sessions, minutes, goal = null) =>
+    mock.coachPlans.push({
+      id: crypto.randomUUID(),
+      coach_id: MERT,
+      player_id: player,
+      sessions,
+      minutes,
+      start_date: TODAY,
+      goal,
+      created_by: AYLIN,
+      created_at: now,
+      ended_at: null,
+      ended_by: null,
+    });
+  cp(AYLIN, 8, 60);
+  cp(CAN, 10, 90, { areas: ['serve', 'backhand'], target: 'Play the Izmir Open in March', note: null, set_by: CAN, set_at: now });
+  mock.coachRequests.push({
+    id: crypto.randomUUID(),
+    kind: 'new',
+    coach_id: MERT,
+    player_id: ELA,
+    plan_id: null,
+    requested_by: AYLIN,
+    sessions: 10,
+    minutes: 60,
+    start_date: null,
+    note: null,
+    status: 'pending',
+    counter: null,
+    reply_note: null,
+    created_at: new Date(Date.now() - 3 * 86400000).toISOString(),
+    expires_at: new Date(Date.now() + 11 * 86400000).toISOString(),
+    responded_at: null,
+    responded_by: null,
+  });
+  // Deniz: one session done three days ago (two drills, a note), the next one tonight at 23:59 on Court 4.
+  plan('plan-deniz', AYLIN, [
+    session('d1', 1, day(-3), 'completed', {
+      items: [
+        { drillId: 'sv-001', reason: '' },
+        { drillId: 'bh-001', reason: '' },
+      ],
+      coachNote: 'Good first-serve rhythm. Keep the toss in front.',
+    }),
+    session('d2', 2, TODAY, 'planned', {
+      time: '23:59',
+      court: 'Court 4',
+      items: [
+        { drillId: 'sv-002', reason: '' },
+        { drillId: 'fh-001', reason: '' },
+      ],
+    }),
+    session('d3', 3, day(4), 'planned'),
+  ]);
+  // Can: logged early today, one not logged yet (00:00, already past), the next in two days.
+  plan('plan-can', CAN, [
+    session('c1', 1, TODAY, 'completed', { time: '00:01' }),
+    session('c2', 2, TODAY, 'planned', { time: '00:00', court: 'Court 2' }),
+    session('c3', 3, day(2), 'planned', { time: '17:00', court: 'Court 2' }),
+  ]);
+  // Deniz's first test (serve 3 of 10, backhand 4 of 10), then serve 7 of 10 in session 1: serve better.
+  log('l1', AYLIN, 'sv-001', null, day(-10), 'baseline', 3);
+  log('l2', AYLIN, 'bh-001', null, day(-10), 'baseline', 4);
+  log('l3', AYLIN, 'sv-001', 'd1', day(-3), 'practice', 7);
+  log('l4', AYLIN, 'bh-001', 'd1', day(-3), 'practice', 4);
+  match('m-live', AYLIN, { mode: 'live', status: 'live', opponent: 'Ali Yılmaz' });
+  match('m-can', CAN, {
+    opponent: 'Ali',
+    sets: [
+      { p: 6, o: 4, tb: null },
+      { p: 6, o: 3, tb: null },
+    ],
+    winner: 'p',
+    notes: 'Served well under pressure in the second set.',
+    date: day(-1),
+  });
+  tour('t-deniz', AYLIN, 'U14 Ankara Open', day(0), day(0), 'clay');
+  tour('t-can', CAN, 'Izmir Open', day(30), day(33), 'hard');
+});
+
+/* ---------- parent ---------- */
+await step('parent: greeting, child tabs, live match, next session with time, club, court and drills', async () => {
+  await reload(a);
+  await a
+    .getByTestId('home-hello')
+    .getByText(/Good (morning|afternoon|evening), Aylin/)
+    .waitFor();
+  await a.getByTestId(`player-tab-${AYLIN}`).click();
+  assert.equal(await a.getByTestId(`player-tab-${AYLIN}`).getAttribute('aria-selected'), 'true');
+  await a.getByTestId('live-card-m-live').getByText('Deniz vs Ali Yılmaz').waitFor();
+  const next = a.getByTestId('family-next');
+  await next.getByText('Session 2 of 3').waitFor();
+  await next
+    .getByTestId('next-session-title')
+    .getByText(`${short(TODAY)} · 23:59`)
+    .waitFor();
+  await next.getByText('With Mert · Topspin Tennis Academy, Court 4 · 60 min').waitFor();
+  assert.equal((await next.locator('span').filter({ hasText: /\S/ }).count()) >= 2, true, 'the drills are listed');
+});
+await step('parent: progress against the first test, last session with stars and the coach’s note, next tournament', async () => {
+  const pr = a.getByTestId('home-progress');
+  await a.getByText('Compared with Deniz’s first session').waitFor();
+  await pr.getByText('Serve').waitFor();
+  await pr.getByText('↑ better than baseline').waitFor();
+  await pr.getByText('→ same as baseline').waitFor();
+  const last = a.getByTestId('home-last-session');
+  await last.getByText(`${short(day(-3))} · Session 1`).waitFor();
+  await last.getByText('“Good first-serve rhythm. Keep the toss in front.”').waitFor();
+  await last.getByRole('img', { name: '3 of 3 stars' }).waitFor();
+  await a.getByTestId('family-tournament').getByText('U14 Ankara Open').waitFor();
+  await a.getByTestId('family-tournament').getByText('On now').waitFor();
+  assert.equal(await a.getByTestId('home-set-goal').count(), 1, 'no goal yet: "Set a goal for Deniz"');
+  await noOverflow(a, 'parent home');
+  await shot(a, 'home-parent');
+});
+await step('parent: Ela’s tab shows her request waiting for Mert; it opens the request', async () => {
+  await a.getByTestId(`player-tab-${ELA}`).click();
+  const card = a.getByTestId('home-request');
+  await card.getByText('Request for Ela').waitFor();
+  await card.getByText('Waiting for Mert Aksoy').waitFor();
+  await card.getByText('Sent 3 days ago').waitFor();
+  await card.getByText('Pending').waitFor();
+  await shot(a, 'home-parent-pending');
+  await card.click();
+  await a.getByTestId('pending-card').waitFor();
+  await go(a, 'dashboard');
+});
+await step('parent: the bottom bar is Home, Sessions, Matches, Progress; per-child pages have the tabs', async () => {
+  assert.deepEqual(await a.locator('[data-testid="bottom-nav"] a').allInnerTexts(), ['Home', 'Sessions', 'Matches', 'Progress']);
+  await a.getByTestId('nav-progress').click();
+  await a.getByTestId('player-tabs').waitFor();
+  await a.locator('[data-testid="nav-progress"][aria-current="page"]').waitFor();
+  await shot(a, 'page-progress');
+  await a.getByTestId('nav-parent').click();
+  await a.waitForTimeout(300);
+  await noOverflow(a, 'sessions page');
+  await shot(a, 'page-sessions');
+  await a.getByTestId('open-settings').click();
+  await a.getByTestId('settings').waitFor();
+});
+
+/* ---------- player ---------- */
+await step('player: "Hi Can", next session on Court 2, goal, last match, next tournament', async () => {
+  await reload(c);
+  await c.getByTestId('home-hello').getByText('Hi Can 👋').waitFor();
+  assert.equal(await c.getByTestId('bell').count(), 0, 'a player has no family notifications');
+  const next = c.getByTestId('family-next');
+  await next.getByText('Session 3 of 3').waitFor();
+  await next
+    .getByTestId('next-session-title')
+    .getByText(`${short(day(2))} · 17:00`)
+    .waitFor();
+  await next.getByText('With Mert · Topspin Tennis Academy, Court 2 · 90 min').waitFor();
+  const goal = c.getByTestId('home-goal');
+  await goal.getByText('Serve').waitFor();
+  await goal.getByText('Play the Izmir Open in March').waitFor();
+  await goal.getByTestId('home-change-goal').waitFor();
+  const last = c.getByTestId('dash-matches');
+  await last.getByLabel('Won').waitFor();
+  await last.getByText('6–4, 6–3').waitFor();
+  await last.getByText(`vs Ali · Practice · ${short(day(-1))}`).waitFor();
+  await last.getByText('“Served well under pressure in the second set.”').waitFor();
+  await c.getByTestId('family-tournament').getByText('In 30 days').waitFor();
+  await noOverflow(c, 'player home');
+  await shot(c, 'home-player');
+});
+
+/* ---------- coach ---------- */
+await step('coach: "Today" lists today’s sessions in time order: Log now, Logged, Start; the live match', async () => {
+  await reload(m);
+  await m.getByTestId('coach-home').getByRole('heading', { name: 'Today', exact: true }).waitFor();
+  await m.getByText('3 sessions', { exact: true }).first().waitFor();
+  const rows = m.getByTestId('today-sessions').locator('li');
+  assert.equal(await rows.count(), 3);
+  await m.getByTestId('today-c2').getByText('Not logged yet').waitFor();
+  await m.getByTestId('log-now-c2').waitFor();
+  await m.getByTestId('today-c2').getByText('Session 2 of 3 · Court 2').waitFor();
+  await m.getByTestId('today-c1').getByText('Logged').waitFor();
+  await m.getByTestId('start-d2').waitFor();
+  assert.equal(await m.getByTestId('start-c2').count(), 0, 'only the next session has Start');
+  await m.getByTestId('live-card-m-live').getByText('Deniz Kaya vs Ali Yılmaz').waitFor();
+});
+await step('coach: needs your attention (1 new request, 1 session to log), this week and tournaments', async () => {
+  await m.getByTestId('attention-requests').getByText('1 new request').waitFor();
+  await m.getByTestId('attention-requests').getByText('Ela Kaya').waitFor();
+  await m.getByTestId('attention-log').getByText('1 session to log').waitFor();
+  await m.getByTestId('attention-log').getByText('Can Demir · today 00:00').waitFor();
+  await m.getByTestId('bell-dot').waitFor();
+  const strip = m.getByTestId('week-strip');
+  assert.equal(await strip.locator('li').count(), 7);
+  await strip.locator('[aria-current="date"]').waitFor();
+  await m.getByTestId('week-tournaments').getByText('U14 Ankara Open').waitFor();
+  await m.getByTestId('week-tournaments').getByText('On now').waitFor();
+  await noOverflow(m, 'coach home');
+  assert.deepEqual(await m.locator('[data-testid="bottom-nav"] a').allInnerTexts(), ['Today', 'Players', 'Drills', 'Matches']);
+  await noOverflow(m, 'coach home');
+  await shot(m, 'home-coach');
+});
+await step('coach: "Log now" opens that session; the planner sets a start time and a court', async () => {
+  await m.getByTestId('log-now-c2').click();
+  await m.waitForFunction(() => location.hash === '#session-c2');
+  await go(m, 'planner');
+  await m.getByTestId('player-tabs').waitFor();
+  await m.getByTestId(`player-tab-${AYLIN}`).click();
+  await m.getByText('Session 3', { exact: true }).first().click();
+  await m.getByTestId('session-time-3').fill('16:30');
+  await m.getByTestId('session-court-3').fill('Court 1');
+  await shot(m, 'planner-time-court');
+});
+await step('coach: Drills and Matches open under the same bars', async () => {
+  await m.getByTestId('nav-library').click();
+  await m.waitForTimeout(300);
+  await m.locator('[data-testid="nav-library"][aria-current="page"]').waitFor();
+  await noOverflow(m, 'drills');
+  await shot(m, 'page-drills');
+  await m.getByTestId('nav-matches').click();
+  await m.waitForTimeout(300);
+  await noOverflow(m, 'matches');
+  await shot(m, 'page-matches');
+});
+await step('the players page opens "Find a player by name"', async () => {
+  await go(m, 'coaching-players');
+  await m.getByTestId('open-people').click();
+  await m.getByRole('dialog').waitFor();
+  await m.keyboard.press('Escape');
+});
+
+await step('parent: once Mert accepts Ela, her tab shows the agreement and "Set a goal for Ela"', async () => {
+  const r = mock.coachRequests.find((x) => x.player_id === ELA);
+  r.status = 'accepted';
+  mock.coachPlans.push({
+    id: crypto.randomUUID(),
+    coach_id: MERT,
+    player_id: ELA,
+    sessions: 10,
+    minutes: 60,
+    start_date: day(4),
+    goal: null,
+    created_by: AYLIN,
+    created_at: now,
+    ended_at: null,
+    ended_by: null,
+  });
+  await reload(a);
+  await a.getByTestId(`player-tab-${ELA}`).click();
+  const next = a.getByTestId('family-next');
+  await next.getByText('Next session').waitFor();
+  await next
+    .getByTestId('next-session-title')
+    .getByText(short(day(4)))
+    .waitFor();
+  await next.getByText('Ela with Mert Aksoy · 60 min').waitFor();
+  await next.getByText('Topspin Tennis Academy').waitFor();
+  await next.getByText('0 of 10 used').waitFor();
+  await a.getByTestId('home-set-goal').getByText('Set a goal for Ela').waitFor();
+  await shot(a, 'home-parent-next');
+});
+
+/* ---------- Persian, small phone ---------- */
+await step('Persian on a 320px phone: the parent and coach homes fit', async () => {
+  for (const [email, path] of [
+    ['aylin@example.com', 'dashboard'],
+    ['mert@example.com', 'dashboard'],
+  ]) {
+    const p = await person({ viewport: { width: 320, height: 640 }, lang: 'fa' });
+    await p.getByTestId('have-account').click();
+    await p.getByTestId('email').fill(email);
+    await p.getByTestId('pw').fill('password123');
+    await p.getByTestId('sign-in').click();
+    await app(p);
+    await go(p, path);
+    await p.waitForTimeout(800);
+    await noOverflow(p, `${email} fa 320`);
+    if (email.startsWith('mert')) await shot(p, 'home-coach-fa-320');
+    await p.context().close();
+  }
+});
+
+await step('no page errors', async () => {
+  assert.deepEqual(errors, []);
+});
+
+console.log(`${passed} home checks passed`);
+await browser.close();
+site.close();
+mock.server.close();

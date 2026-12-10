@@ -3,6 +3,8 @@ const en = {
   // find
   coaches: 'Coaches',
   myCoaches: 'Your coaches',
+  findByName: 'Find a player by name',
+  findByNameSub: 'Players and families with an account, or a player without one.',
   myCoachesSub: 'Coaches who train your children, and requests you sent.',
   myCoachesSubSelf: 'Your coaches, and requests you sent.',
   findCoach: 'Find a coach',
@@ -306,6 +308,8 @@ const fa: Dict = {
   myCoaches: 'مربی‌های شما',
   myCoachesSub: 'مربی‌هایی که فرزندانتان را تمرین می‌دهند و درخواست‌هایی که فرستاده‌اید.',
   myCoachesSubSelf: 'مربی‌های شما و درخواست‌هایی که فرستاده‌اید.',
+  findByName: 'پیدا کردن بازیکن با نام',
+  findByNameSub: 'بازیکنان و خانواده‌های دارای حساب، یا بازیکنی بدون حساب.',
   findCoach: 'پیدا کردن مربی',
   findSub: 'با نام، باشگاه یا شهر جست‌وجو کنید.',
   searchLabel: 'جست‌وجوی مربی',

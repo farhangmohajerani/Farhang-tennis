@@ -41,7 +41,7 @@ async function person({ viewport = { width: 390, height: 844 }, lang = 'en', pat
 const shot = async (page, name) => {
   if (!SHOTS) return;
   // A full-page picture: the sticky top bar and the fixed bottom bar stay at the top and the end.
-  const style = await page.addStyleTag({ content: 'header, nav[aria-label="Main mobile"] { position: static !important; }' });
+  const style = await page.addStyleTag({ content: 'header, [data-testid="bottom-nav"] { position: static !important; }' });
   // Full-screen pages: make the window as tall as the page, so the pinned bars sit at the end.
   const vp = page.viewportSize();
   const h = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -57,7 +57,7 @@ const noOverflow = async (page, where) => {
   assert.ok(w <= 0, `${where}: page is ${w}px wider than the screen`);
 };
 const idOf = (email) => mock.users.get(email).id;
-const app = (page) => page.locator('nav[aria-label="Main mobile"]').waitFor();
+const app = (page) => page.locator('[data-testid="app-top"]').waitFor();
 const go = (page, hash) => page.evaluate((h) => (window.location.hash = h), hash);
 const players = (page) => page.locator('#player-select option').allTextContents();
 
@@ -105,10 +105,10 @@ await step('setup: Aylin adds a second child, Ela', async () => {
 });
 
 /* ---------- find, profile, request ---------- */
-await step('the "My coaches" button opens the coaches page; no coach yet', async () => {
+await step('home shows "No coach yet · Find a coach"; the coaches page has no coach yet', async () => {
   await go(a, 'dashboard');
-  await a.getByTestId('find-coach-card').waitFor();
-  await a.getByTestId('open-coaches').click();
+  await a.getByTestId('find-coach-card').getByText('No coach yet').waitFor();
+  await go(a, 'coaches');
   await a.getByTestId('coaches-page').waitFor();
   await a.getByText('No coach yet.').waitFor();
   await shot(a, '01-my-coaches-empty');
@@ -188,13 +188,16 @@ await step('before anything is agreed the coach can’t see Deniz', async () => 
   await m.reload();
   await app(m);
   assert.ok(!mock.as('mert@example.com').read().includes(`academy/data/players/${AYLIN}`));
-  assert.ok(!(await players(m)).includes('Deniz Kaya'));
+  await m.getByTestId('home-invite').waitFor();
 });
 
 /* ---------- coach answers: suggest changes ---------- */
-await step('coach: the requests button shows 1; the card shows who, the note and what was asked', async () => {
-  await m.getByTestId('coaching-count').getByText('1').waitFor();
-  await m.getByTestId('open-coaching').click();
+await step('coach: home says "1 new request" (and the bell has a dot); the card shows who, the note and what was asked', async () => {
+  await m.getByTestId('attention-requests').getByText('1 new request').waitFor();
+  await m.getByTestId('attention-requests').getByText('Deniz Kaya').waitFor();
+  await m.getByTestId('bell-dot').waitFor();
+  await shot(m, '06d-coach-home-request');
+  await m.getByTestId('attention-requests').click();
   await m.getByTestId('coaching-page').waitFor();
   const card = m.getByTestId('coach-request-card');
   await card.getByText('Deniz Kaya', { exact: true }).waitFor();
@@ -225,7 +228,7 @@ await step('family: a notification, then old → new with "Changed", accept → 
   await go(a, 'dashboard');
   await a.reload();
   await app(a);
-  await a.getByTestId('notices-count').waitFor();
+  await a.getByTestId('bell-dot').waitFor();
   await go(a, 'family-notices');
   await a.getByText('Mert Aksoy suggested changes to your request for Deniz Kaya.').waitFor();
   await go(a, 'coaches');
@@ -270,8 +273,9 @@ await step('coach now sees Deniz, the goal, and logs held / didn’t come / canc
   await m.reload();
   await app(m);
   assert.ok(mock.as('mert@example.com').read().includes(`academy/data/players/${AYLIN}`), 'the coach can read Deniz now');
-  // Deniz is the coach's only player: the player bar shows the name.
-  await m.locator('strong', { hasText: 'Deniz Kaya' }).first().waitFor();
+  // The coach has a player now: home is "Today", with no sessions planned yet.
+  await m.getByTestId('today-none').waitFor();
+  assert.equal(await m.getByTestId('home-invite').count(), 0);
   await go(m, 'coaching-players');
   await m.getByTestId(`coach-player-${PLAN()}`).getByText('0 of 10 used').waitFor();
   await m.getByTestId(`coach-player-${PLAN()}`).click();
@@ -341,7 +345,7 @@ await step('decline: Merve declines Ela with a message; the family sees it, noth
   await go(v, 'dashboard');
   await v.reload();
   await app(v);
-  await v.getByTestId('open-coaching').click();
+  await v.getByTestId('attention-requests').click();
   await v.getByTestId('request-decline').click();
   await v.getByTestId('coaching-decline').waitFor();
   await v.fill('#decline-note', 'My group is full until spring.');

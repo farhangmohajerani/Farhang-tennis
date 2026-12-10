@@ -356,6 +356,12 @@ function SessionEditor(props: {
             <Field label={t('date')} htmlFor={`date-${s.id}`}>
               <input id={`date-${s.id}`} type="date" className={inputCls} value={s.date} onChange={(e) => e.target.value && onPatch({ date: e.target.value })} />
             </Field>
+            <Field label={t('startTime')} htmlFor={`time-${s.id}`}>
+              <input id={`time-${s.id}`} type="time" className={inputCls} value={s.time ?? ''} onChange={(e) => onPatch({ time: /^\d{2}:\d{2}$/.test(e.target.value) ? e.target.value : undefined })} data-testid={`session-time-${s.index}`} />
+            </Field>
+            <Field label={t('court')} htmlFor={`court-${s.id}`}>
+              <input id={`court-${s.id}`} className={inputCls} maxLength={40} value={s.court ?? ''} placeholder={t('courtHint')} onChange={(e) => onPatch({ court: e.target.value || undefined })} data-testid={`session-court-${s.index}`} />
+            </Field>
             <Field label={t('kind')} htmlFor={`kind-${s.id}`}>
               <select id={`kind-${s.id}`} className={inputCls} value={s.kind} onChange={(e) => onPatch({ kind: e.target.value as Session['kind'] })}>
                 {(['baseline', 'training', 'match-eval'] as const).map((k) => (

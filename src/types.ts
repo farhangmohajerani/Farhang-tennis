@@ -157,6 +157,12 @@ export const SessionSchema = z.object({
   status: z.enum(['planned', 'completed', 'skipped']),
   coachNote: z.string(),
   kind: z.enum(['baseline', 'training', 'match-eval']),
+  /** Start time (24h, HH:MM) and court, set by the coach; shown on home. Optional. */
+  time: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .optional(),
+  court: z.string().trim().max(40).optional(),
 });
 export type Session = z.infer<typeof SessionSchema>;
 

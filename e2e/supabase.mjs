@@ -132,7 +132,7 @@ await step('a family signs up: one account = one player, created at once, with a
   const prof = mock.profiles.get(id);
   assert.equal(prof.guardian, true);
   assert.equal(prof.discoverable, false);
-  const nav = await yaman.locator('nav[aria-label="Main mobile"]').innerText();
+  const nav = await yaman.locator('[data-testid="bottom-nav"]').innerText();
   assert.ok(!nav.includes('Planner'), 'families do not plan');
   assert.ok(nav.includes('Home') && nav.includes('Plan'), 'family labels');
   assert.equal(await yaman.locator('#role-select').count(), 0, 'one role: no role picker');

@@ -39,7 +39,7 @@ async function person(viewport = { width: 390, height: 844 }) {
 const shot = async (page, name) => {
   if (!SHOTS) return;
   // A full-page picture: the sticky top bar and the fixed bottom bar stay at the top and the end.
-  const style = await page.addStyleTag({ content: 'header, nav[aria-label="Main mobile"] { position: static !important; }' });
+  const style = await page.addStyleTag({ content: 'header, [data-testid="bottom-nav"] { position: static !important; }' });
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
   await style.evaluate((el) => el.remove());
 };
@@ -251,12 +251,13 @@ await step('the account is made: Deniz is the account’s player, Ela is added, 
   assert.equal(ela.data.birthDate, '2016-09-05');
   assert.equal(window_draft(await p.evaluate(() => localStorage.getItem('tennis-progress:signup-draft'))), null, 'the draft is gone');
   await t(p, 'go-home').click();
-  await p.locator('nav[aria-label="Main mobile"]').waitFor();
+  await p.locator('[data-testid="app-top"]').waitFor();
 });
 
 /* ---------- sign in ---------- */
 await step('sign out, then sign in: a wrong password says so, the right one opens the app', async () => {
-  await t(p, 'sign-out').click();
+  await t(p, 'open-settings').click();
+  await t(p, 'settings-sign-out').click();
   await t(p, 'auth-welcome').waitFor();
   await t(p, 'have-account').click();
   await t(p, 'auth-signin').waitFor();
@@ -268,7 +269,8 @@ await step('sign out, then sign in: a wrong password says so, the right one open
   await shot(p, '10-signin-error');
   await t(p, 'pw').fill('tennis2026');
   await t(p, 'sign-in').click();
-  await p.locator('nav[aria-label="Main mobile"]').waitFor();
+  // Signed out from Settings: signing back in opens Settings again (the page was kept in the address).
+  await t(p, 'settings').waitFor();
 });
 
 /* ---------- forgot password ---------- */
@@ -308,7 +310,7 @@ await step('the link in the email opens “Set a new password”; both rules bef
   await t(f, 'npw').fill('clay-court-7');
   await shot(f, '13-new-password');
   await save.click();
-  await f.locator('nav[aria-label="Main mobile"]').waitFor();
+  await f.locator('[data-testid="app-top"]').waitFor();
   assert.equal(mock.users.get('aylin@example.com').password, 'clay-court-7');
 });
 
@@ -342,7 +344,7 @@ await step('a player must be 16 or older; their answers are kept on their own pl
   await t(pl, 'consent-privacy').check();
   await t(pl, 'sign-up').click();
   await t(pl, 'go-home').click();
-  await pl.locator('nav[aria-label="Main mobile"]').waitFor();
+  await pl.locator('[data-testid="app-top"]').waitFor();
   const id = idOf('can@example.com');
   assert.equal(mock.profiles.get(id).holder, 'player');
   const d = mock.docs.get(`academy/data/players/${id}`).data;

@@ -33,6 +33,7 @@ import { firstName } from '../lib/familyText';
 import { formatDate } from '../lib/i18n';
 import { qrMatrix } from '../lib/qr';
 import { S, Screen, Top, Title, Grow, Footer, Primary, Lime, Outline, ErrorLine, Avatar, Sheet, Dots, BottomNav, Icon, P, isFa } from '../screens/kit';
+import { PlayersModal } from '../components/Players';
 import { CertChips, CoachInviteInvalid, CoachLanding, certList, coachFacts } from '../screens/CoachInviteScreens';
 
 /* ───────── data ───────── */
@@ -82,6 +83,16 @@ export function useFamilyCoaching(): Extract<CoachingOverview, { side: 'family' 
   }, []);
   if (cached === undefined) return undefined;
   return cached?.side === 'family' ? cached : null;
+}
+
+/** Coach home: the coach's requests and plans (null for a family, undefined while loading). */
+export function useCoachCoaching(): Extract<CoachingOverview, { side: 'coach' }> | null | undefined {
+  useListen();
+  useEffect(() => {
+    void reloadCoaching();
+  }, []);
+  if (cached === undefined) return undefined;
+  return cached?.side === 'coach' ? cached : null;
 }
 
 function useC() {
@@ -1145,7 +1156,7 @@ function Sent({ ov, id }: { ov: FamilyOverview; id: string }) {
       <div style={{ ...cardLine, borderRadius: 16, margin: '24px 24px 0', padding: 16 }} data-testid="sent-facts">
         <CoachRow name={r.coach.name} size={48} sub={sub} aside={<Pending />} />
       </div>
-      <p style={{ margin: '12px 24px 0' }}>
+      <p style={{ margin: '12px 24px 0', textAlign: 'center' }}>
         <button type="button" onClick={() => navigate(`coaches-cancel-${r.id}`)} style={inkLink} data-testid="sent-cancel">
           {f('cancelRequest')}
         </button>
@@ -1993,6 +2004,8 @@ function DeclineRequest({ ov, id }: { ov: CoachOverview; id: string }) {
 function Players({ ov }: { ov: CoachOverview }) {
   const { f } = useC();
   const inv = ov.invite;
+  // Finding a player by name, players without an account, connection requests (the older way in).
+  const [people, setPeople] = useState(false);
   return (
     <CScreen testId="coaching-players-page" nav="coach">
       <Back to="coaching" />
@@ -2018,6 +2031,14 @@ function Players({ ov }: { ov: CoachOverview }) {
             <ListRow name={f('yourLink')} icon={P.link} sub={f('expiresIn', { n: daysLeft(inv.expiresAt) })} onClick={() => navigate('coaching-invite')} testId="players-link" />
           </ul>
         </>
+      )}
+      <ul style={{ ...listUl, marginTop: 12 }}>
+        <ListRow name={f('findByName')} icon={P.search} sub={f('findByNameSub')} onClick={() => setPeople(true)} testId="open-people" />
+      </ul>
+      {people && (
+        <div className="nodk">
+          <PlayersModal open onClose={() => setPeople(false)} />
+        </div>
       )}
       <Grow />
       <Foot>

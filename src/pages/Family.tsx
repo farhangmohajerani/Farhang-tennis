@@ -914,6 +914,23 @@ export function JoinPage({ token }: { token: string }) {
   );
 }
 
+/** Family notifications not seen yet (fetched again when the app comes back). */
+export function useFamilyUnseen(on = true): number {
+  const [, setN] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const off = onFamilyEvents(() => setN((n) => n + 1));
+    void loadFamilyEvents();
+    const onVis = () => document.visibilityState === 'visible' && void loadFamilyEvents();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [on]);
+  return on ? (getFamilyEvents() ?? []).filter((e) => e.unseen).length : 0;
+}
+
 /** Top bar: family notifications, with a count of new ones. */
 export function FamilyBell({ label }: { label: string }) {
   const [, setN] = useState(0);

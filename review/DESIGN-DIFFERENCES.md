@@ -8,7 +8,7 @@ Farhang to review, and changes are made where he asks.
 Status: **open** = waiting for a decision, **agreed** = Farhang said keep it
 this way, **to do** = must be done before going live.
 
-Last updated: step 3 (coach screens).
+Last updated: step 4 (home screens and the app's bars).
 
 ---
 
@@ -66,9 +66,25 @@ Last updated: step 3 (coach screens).
 | 3.9 | **Coach invite, signed in:** an adult player taps "Accept invite" on the dark screen and is done; a parent taps it and then chooses the children. If the person is a coach, the page says the invite is for players and parents. | Matches the design's steps; the coach case isn't in the design. | open |
 | 3.10 | **Bottom bar on a child's coach page** highlights "Sessions" (as the design does). Coach screens highlight "Players". | Same as the design. | agreed |
 | 3.11 | **New database file `coaching-2.sql`:** the coach card now carries Languages and Coaching (whom they coach), so the profile and invite page can show them. Nothing else changes. | Coaches already choose these at sign-up. | to do (with the others) |
-| 3.12 | **Home screens** with the coach card (ParentHomeNext, ParentHomePending, HomeCoach) are not in step 3. | They come with step 4, the new home screens. | to do |
+| 3.12 | **Home screens** with the coach card (ParentHomeNext, ParentHomePending, HomeCoach). | Done in step 4. | done |
 | 3.13 | **One card per coach.** "Your coaches" shows one card for each coach, with a row for each child (plan or request) and its status. A pending request is also one card: coach, what you asked for, the note, sent and expires dates ("Cancel request" is centred under it). Once a child has an active plan with a coach, that child's old declined or expired requests to the same coach are hidden; cancelled ones are never listed. | Farhang's request: several requests to different coaches stay tidy. | agreed |
 | 3.14 | **Coach invite, signed out:** "Accept invite" goes straight to creating an account ("Who is this for?"), then the invite opens. "Not now" is the second button. The line under the buttons is "Already have an account? **Sign in**" (instead of "New here? You'll create an account first."). | Farhang's request: no extra step or popup. | agreed |
+
+---
+
+## Step 4: home screens and the app's bars
+
+| # | Difference | Why | Status |
+|---|---|---|---|
+| 4.1 | **Start time and court on each session.** Coaches set them in the planner (two new, optional fields); home shows them, as the design does. | Farhang's decision. Saved with the plan, so no database change. | agreed |
+| 4.2 | **Parent home is HomeParent with the coach parts of ParentHomeNext and ParentHomePending.** One tab per child (no tabs with one child); "Next session" shows, in order: a planned session, else the agreement with the coach ("Mon 14 Dec · Ela with Mert · 60 min", sessions used), else the request waiting, else "No coach yet · Find a coach". The "Your children" list of ParentHomeNext is not shown: the tabs do the same job. | The two ParentHome screens say they are placeholders; HomeParent is the full home. | open |
+| 4.3 | **Things the design shows that the app doesn't have yet:** the child asking for a new coach (child logins come later, see 2.6); the coach's note on a match is the match's notes, without "– Mert"; "Add your note to Deniz's match" on the coach's home. | No child logins; matches have one notes field. | open |
+| 4.4 | **Progress tiles** show up to 4 drill areas with a first test (baseline), with stars for how well the drills went (execution) and better / same / below the first test. They appear once there is a first test. | How the app measures progress. | open |
+| 4.5 | **Old cards kept on home where the design has nothing:** a coach with no players sees "Invite players", "Find your players" and "Add a player without an account"; connection requests from coaches (the older way to connect) show under "Needs your attention". | Otherwise these can't be reached. They keep the app's older look. | open |
+| 4.6 | **Top bar:** the avatar opens Settings; the bell opens notifications (parents) or requests (coaches; the dot shows new requests). A player with their own login has no bell (no notifications for them yet). The old top bar's role picker, language button, "Players" / "My coaches" buttons and the footer (storage, sign out, build number) are gone: Settings has language, sign out and delete account. | As in the design. | agreed |
+| 4.7 | **Bottom bar for coaches is Today, Players, Drills, Matches** (as designed). The planner opens from "This week" and from a session; the coach's Progress page has no tab of its own. Coaches find players by name from **Players → Find a player by name**. | As in the design. | open |
+| 4.8 | **Child or player tabs** under the top bar on Sessions, Progress, Matches and the planner when there are two or more. The pages themselves (Sessions, Progress, Matches, Drills, Planner) keep their current look. | Their designs come in a later step. | to do |
+| 4.9 | The week strip starts on Monday (also in Persian). | As in the design. | open |
 
 ---
 
@@ -83,3 +99,6 @@ Last updated: step 3 (coach screens).
 3. Decide every **open** item above.
 4. Final side-by-side check of every screen against the design, in English and Persian.
 5. Send this list to Farhang for a last review.
+6. Rewrite the two oldest browser tests, `e2e/supabase.mjs` (connecting by username) and
+   `e2e/live-sync.mjs` (live score on two phones). They still use the sign-up form replaced in
+   step 1, so they stopped running then; the newer tests cover sign-up, family, coaches and home.
