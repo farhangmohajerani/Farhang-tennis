@@ -481,6 +481,10 @@ await step('family removes Mert as Ela’s coach; the coach stops coaching Can',
   const ela = mock.coachPlans.find((p) => p.player_id === ELA && p.coach_id === MERT && !p.ended_at);
   await go(a, 'coaches');
   await a.getByTestId('coach-cards').waitFor();
+  // Ela now trains with Merve, so her old declined request to Merve is no longer listed.
+  const merveCard = a.getByTestId('coach-card-' + mock.profiles.get(MERVE).username);
+  await merveCard.getByText('Ela Kaya').waitFor();
+  assert.equal(await merveCard.getByText('Declined').count(), 0);
   await shot(a, '01b-my-coaches');
   await go(a, `coaches-plan-${ela.id}`);
   await a.getByTestId('remove-coach').click();

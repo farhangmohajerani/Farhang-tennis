@@ -764,8 +764,11 @@ function CoachCardList({ ov }: { ov: FamilyOverview }) {
       sub: p.sessions === null ? f('logged', { n: p.used }) : f('usedOf', { used: p.used, total: p.sessions }),
       pill: p.openMore ? statusPill(f, p.openMore) : undefined,
     });
-  // Accepted requests show as plans; cancelled ones aren't worth showing again.
-  for (const r of ov.requests.filter((x) => x.status !== 'accepted' && x.status !== 'cancelled'))
+  // Accepted requests show as plans; cancelled ones aren't worth showing again. Once a child has an
+  // active plan with a coach, their old declined or expired requests to that coach are hidden too.
+  const planned = new Set(ov.plans.map((p) => `${p.coach.username}|${p.playerId}`));
+  const open = (x: CoachRequest) => x.status === 'pending' || x.status === 'countered';
+  for (const r of ov.requests.filter((x) => x.status !== 'accepted' && x.status !== 'cancelled' && (open(x) || !planned.has(`${x.coach.username}|${x.playerId}`))))
     add(r.coach, {
       key: r.id,
       to: `coaches-req-${r.id}`,
@@ -1325,7 +1328,7 @@ function RequestView({ ov, id }: { ov: FamilyOverview; id: string }) {
         </dl>
       </section>
       <Grow />
-      <div style={{ padding: '16px 24px 28px' }}>
+      <div style={{ padding: '16px 24px 28px', textAlign: 'center' }}>
         <button type="button" style={redLink} onClick={() => navigate(`coaches-cancel-${r.id}`)} data-testid="pending-cancel">
           {f('cancelRequest')}
         </button>
