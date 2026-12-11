@@ -111,7 +111,8 @@ export function Layout({ route, children }: { route: string; children: ReactNode
     // Home and the matches page are phone columns in the design's style.
     const home = route === 'dashboard' || route === 'matches' || route === 'tournaments';
     const matchy = ['matches', 'tournaments', 'match', 'newmatch', 'tournament'].includes(route);
-    const active = matchy ? 'matches' : route === 'drill' ? 'library' : route;
+    // A coach's planner and progress pages open from a player's page, so Players stays lit.
+    const active = matchy ? 'matches' : route === 'drill' ? 'library' : isCoach && ['planner', 'progress', 'session'].includes(route) ? 'coaching' : route;
     // Pages about one player: tabs to switch (a parent's children, a coach's players).
     const perPlayer = ['parent', 'progress', 'matches', 'tournaments', 'planner'].includes(route) && state.players.length > 1;
     const bell = isCoach ? { n: coachRequests + requests, go: () => navigate('coaching') } : me.holder !== 'player' ? { n: familyUnseen, go: () => navigate('family-notices') } : null;

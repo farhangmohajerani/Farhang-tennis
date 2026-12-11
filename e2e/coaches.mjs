@@ -292,6 +292,19 @@ await step('coach now sees Deniz, the goal, and logs held / didn’t come / canc
   await m.getByTestId(`coach-player-${PLAN()}`).getByText('0 of 10 used').waitFor();
   await m.getByTestId(`coach-player-${PLAN()}`).click();
   await m.getByTestId('coaching-player').waitFor();
+  // Deniz's own planner and progress open from his page; Players stays lit in the bottom bar.
+  await m.getByTestId('player-planner').getByText('No sessions planned yet').waitFor();
+  await shot(m, '12b-coach-player-links');
+  await m.getByTestId('player-planner').click();
+  await m.waitForFunction(() => location.hash === '#planner');
+  await m.locator('[data-testid="nav-coaching"][aria-current="page"]').waitFor();
+  await m.goBack();
+  await m.getByTestId('player-progress').getByText('Compared with Deniz’s first test').waitFor();
+  await m.getByTestId('player-progress').click();
+  await m.waitForFunction(() => location.hash === '#progress');
+  await m.locator('[data-testid="nav-coaching"][aria-current="page"]').waitFor();
+  await m.goBack();
+  await m.getByTestId('coaching-player').waitFor();
   await m.getByTestId('goal-view').getByText('Izmir Junior Open').waitFor();
   await m.getByTestId('log-save').click();
   await m.getByTestId('counter-used').getByText('1 of 10 used').waitFor();

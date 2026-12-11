@@ -2052,7 +2052,7 @@ function Players({ ov }: { ov: CoachOverview }) {
 
 function PlayerPlan({ ov, id }: { ov: CoachOverview; id: string }) {
   const { f } = useC();
-  const { toast } = useStore();
+  const { toast, state, dispatch, lang } = useStore();
   const social = getSocial()!;
   const today = localToday();
   const [date, setDate] = useState(today);
@@ -2073,6 +2073,36 @@ function PlayerPlan({ ov, id }: { ov: CoachOverview; id: string }) {
           <GoalCard plan={plan} />
         </section>
       )}
+      {/* This player's planner and progress: the coach works on one player at a time from here. */}
+      <ul style={{ ...listUl, marginTop: 24 }}>
+        <ListRow
+          name={f('planSessions')}
+          icon={P.calendar}
+          sub={(() => {
+            const next = state.plans
+              .filter((x) => x.playerId === plan.playerId)
+              .flatMap((x) => x.sessions)
+              .filter((x) => x.status === 'planned' && x.date >= today)
+              .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '99').localeCompare(b.time ?? '99'))[0];
+            return next ? f('planNext', { when: formatDate(lang, next.date, { weekday: 'short', day: 'numeric', month: 'short' }) + (next.time ? ` · ${next.time}` : '') }) : f('planNone');
+          })()}
+          onClick={() => {
+            dispatch({ type: 'setActivePlayer', id: plan.playerId });
+            navigate('planner');
+          }}
+          testId="player-planner"
+        />
+        <ListRow
+          name={f('seeProgress')}
+          icon={P.chart}
+          sub={f('progressSub', { name: firstName(plan.playerName) })}
+          onClick={() => {
+            dispatch({ type: 'setActivePlayer', id: plan.playerId });
+            navigate('progress');
+          }}
+          testId="player-progress"
+        />
+      </ul>
       <form
         style={{ margin: '24px 24px 0', padding: '0 0 20px', border: '2px solid var(--tp-card-line)', borderRadius: 16, background: 'var(--tp-surface)' }}
         onSubmit={(e) => {
