@@ -3,7 +3,7 @@
  * own login), HomeParent (a parent, one tab per child), with the coach parts of ParentHomeNext and
  * ParentHomePending, and HomeCoach ("Today"). The top bar and bottom bar come from the layout.
  */
-import { type CSSProperties, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from '../lib/store';
 import { navigate } from '../lib/router';
 import { catLabel, formatDate, type Lang } from '../lib/i18n';
@@ -17,10 +17,10 @@ import { daysBetween, matchesOfPlayer } from '../lib/competition';
 import { summary } from '../lib/match';
 import type { CoachPlan, CoachRequest } from '../lib/social';
 import { useFamilyCoaching, useCoachCoaching, useCoachRequestCount } from '../pages/Coaches';
-import { FindPlayersCard, IncomingRequestsCard, useMe } from '../components/Social';
-import { PlayerForm } from '../components/Players';
+import { IncomingRequestsCard, useMe } from '../components/Social';
+import { PlayersModal } from '../components/Players';
 import type { AppState, Category, Log, Match, Plan, Player, Session, Tournament } from '../types';
-import { Avatar, Icon, P, S, isFa } from './kit';
+import { Avatar, Icon, Lime, P, S, Sheet, isFa } from './kit';
 
 type F = ReturnType<typeof homeText>;
 
@@ -168,6 +168,27 @@ function AttentionRow({ letter, bg, title, line, onClick, testId }: { letter: Re
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'block', fontSize: 16, fontWeight: 700 }}>{title}</span>
         {line && <span style={sub}>{line}</span>}
+      </span>
+      {chev}
+    </button>
+  );
+}
+
+/** A row in a choice sheet: icon, title, a line under it. */
+function ChoiceRow({ icon, title, line, onClick, testId }: { icon: ReactNode; title: string; line: string; onClick: () => void; testId: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-testid={testId}
+      style={{ ...card, width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', fontFamily: 'inherit', color: 'var(--tp-ink)', textAlign: 'start', cursor: 'pointer' }}
+    >
+      <span aria-hidden="true" style={{ width: 44, height: 44, flexShrink: 0, display: 'grid', placeItems: 'center', borderRadius: 999, background: 'var(--tp-chip)' }}>
+        <Icon d={icon} size={22} />
+      </span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 17, fontWeight: 700 }}>{title}</span>
+        <span style={sub}>{line}</span>
       </span>
       {chev}
     </button>
@@ -616,7 +637,12 @@ function FamilyAttention({ players, self }: { players: Player[]; self: boolean }
       rows.push({
         key: `req-${r.id}`,
         letter: r.coach.name.charAt(0).toUpperCase(),
-        title: r.kind === 'more' ? h('moreChanged', { coach: firstName(r.coach.name) }) : self ? h('changedSelf', { coach: firstName(r.coach.name) }) : h('changedFor', { coach: firstName(r.coach.name), name: who(r) }),
+        title:
+          r.kind === 'more'
+            ? h('moreChanged', { coach: firstName(r.coach.name) })
+            : self
+              ? h('changedSelf', { coach: firstName(r.coach.name) })
+              : h('changedFor', { coach: firstName(r.coach.name), name: who(r) }),
         line: h('review'),
         to: `coaches-req-${r.id}`,
       });
@@ -863,7 +889,9 @@ function TodayRow({ slot, start }: { slot: Slot; start: boolean }) {
 
 export function CoachHome() {
   const { h, lang } = useH();
-  const { state, dispatch, t } = useStore();
+  const { state, dispatch } = useStore();
+  // "Add your player": ask whether they have an account, then find them by name or invite them.
+  const [adding, setAdding] = useState<null | 'ask' | 'find'>(null);
   const coaching = useCoachCoaching();
   const reqs = useCoachRequestCount();
   const today = todayISO();
@@ -899,24 +927,25 @@ export function CoachHome() {
         <>
           <Head>{h('noPlayers')}</Head>
           <p style={{ margin: '0 20px 12px', fontSize: 16, color: 'var(--tp-muted)' }}>{h('noPlayersSub')}</p>
-          <button
-            type="button"
-            onClick={() => navigate('coaching-invite')}
-            data-testid="home-invite"
-            style={{ ...btnReset, ...card, display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', marginBottom: 12 }}
-          >
-            <Icon d={P.link} />
-            <span style={{ flex: 1, fontSize: 17, fontWeight: 700 }}>{h('inviteLink')}</span>
-            {chev}
-          </button>
-          <div className="nodk" style={{ margin: '0 20px' }}>
-            <FindPlayersCard />
-            <div className="rounded-2xl border border-line bg-surface p-5" style={{ marginTop: 12 }}>
-              <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700 }}>{t('addOfflinePlayer')}</h2>
-              <p style={{ margin: '0 0 12px', fontSize: 14, color: 'var(--tp-muted)' }}>{t('offlineHelp')}</p>
-              <PlayerForm />
-            </div>
+          <div style={{ padding: '0 20px' }}>
+            <Lime onClick={() => setAdding('ask')} testId="home-add-player" style={{ gap: 8 }}>
+              <Icon d={<path d="M12 5v14M5 12h14" />} size={22} sw={2.6} color="currentColor" />
+              {h('addPlayer')}
+            </Lime>
           </div>
+          {adding === 'ask' && (
+            <Sheet title={h('addPlayerQ')} onClose={() => setAdding(null)} testId="add-player-sheet">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 18 }}>
+                <ChoiceRow icon={P.search} title={h('hasAccount')} line={h('hasAccountSub')} onClick={() => setAdding('find')} testId="add-has-account" />
+                <ChoiceRow icon={P.link} title={h('noAccount')} line={h('noAccountSub')} onClick={() => navigate('coaching-invite')} testId="add-no-account" />
+              </div>
+            </Sheet>
+          )}
+          {adding === 'find' && (
+            <div className="nodk">
+              <PlayersModal open onClose={() => setAdding(null)} />
+            </div>
+          )}
         </>
       ) : (
         <>

@@ -188,7 +188,19 @@ await step('before anything is agreed the coach can’t see Deniz', async () => 
   await m.reload();
   await app(m);
   assert.ok(!mock.as('mert@example.com').read().includes(`academy/data/players/${AYLIN}`));
-  await m.getByTestId('home-invite').waitFor();
+  // No players yet: "Add your player" asks whether they have an account.
+  await m.getByTestId('home-add-player').click();
+  await m.getByTestId('add-player-sheet').getByText('Does your player have an account?').waitFor();
+  await shot(m, '06e-coach-add-player');
+  await m.getByTestId('add-has-account').click();
+  await m.getByRole('dialog').waitFor();
+  await m.keyboard.press('Escape');
+  await m.getByTestId('home-add-player').click();
+  await m.getByTestId('add-no-account').click();
+  await m.waitForFunction(() => location.hash === '#coaching-invite');
+  await m.getByTestId('cinvite-make').waitFor(); // the QR, Share and Copy are checked further down
+  await go(m, 'dashboard');
+  await m.getByTestId('home-add-player').waitFor();
 });
 
 /* ---------- coach answers: suggest changes ---------- */
@@ -275,7 +287,7 @@ await step('coach now sees Deniz, the goal, and logs held / didn’t come / canc
   assert.ok(mock.as('mert@example.com').read().includes(`academy/data/players/${AYLIN}`), 'the coach can read Deniz now');
   // The coach has a player now: home is "Today", with no sessions planned yet.
   await m.getByTestId('today-none').waitFor();
-  assert.equal(await m.getByTestId('home-invite').count(), 0);
+  assert.equal(await m.getByTestId('home-add-player').count(), 0);
   await go(m, 'coaching-players');
   await m.getByTestId(`coach-player-${PLAN()}`).getByText('0 of 10 used').waitFor();
   await m.getByTestId(`coach-player-${PLAN()}`).click();
