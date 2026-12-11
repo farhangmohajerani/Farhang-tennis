@@ -522,6 +522,67 @@ await step('coach progress: by area against the first test, by drill, back to De
   await m.waitForFunction(() => location.hash === '#progressall');
   await openDeniz();
 });
+await step('run a session: count a drill, see the numbers, save it; finish counts it with the family', async () => {
+  // Can's session 2 has no drills: a short card points to the plan.
+  await go(m, 'session-c2');
+  await m.getByTestId('run-session').waitFor();
+  await m.getByText('Can Demir · Session 2 of 10').waitFor();
+  await m.getByTestId('run-no-drills').getByText('Add drills in the plan').waitFor();
+  // Deniz's session 2 (moved to tomorrow): two drills, the first one open.
+  await go(m, 'session-d2');
+  await m.getByRole('heading', { name: 'Session 2' }).waitFor();
+  await m.getByTestId('run-when').getByText('Court 4', { exact: false }).waitFor();
+  await m.getByTestId('run-status').getByText('Planned').waitFor();
+  const d = 'sv-002';
+  await m.getByTestId(`ctx-${d}-practice`).locator('input').isChecked();
+  await m.locator(`#${d}-eligible`).fill('10');
+  await m.locator(`#${d}-attempts`).fill('8');
+  await m.locator(`#${d}-decisions`).fill('9');
+  await m.getByText('“Right choice” can’t be more than “Tried”.').waitFor();
+  assert.ok(await m.getByTestId(`save-log-${d}`).isDisabled(), 'cannot save wrong counts');
+  await m.locator(`#${d}-decisions`).fill('6');
+  await m.locator(`#${d}-successful`).fill('3');
+  await m.getByTestId(`live-${d}`).getByText('80%').waitFor();
+  await m.getByTestId(`live-${d}`).getByText('75%').waitFor();
+  await m.getByTestId(`live-${d}`).getByText('50%').waitFor();
+  await m.locator(`#${d}-eligible`).fill('6');
+  await m.getByTestId(`forcing-${d}`).waitFor();
+  await m.locator(`#${d}-eligible`).fill('10');
+  await noOverflow(m, 'run session');
+  await shot(m, 'run-session');
+  await m.getByTestId(`save-log-${d}`).click();
+  await m.getByText('Result saved').waitFor();
+  await m.getByTestId(`results-${d}`).getByText('10 · 8 · 6 · 3').waitFor();
+  await m.getByTestId(`run-drill-${d}`).getByText('1 logged').waitFor();
+  assert.equal(await m.locator(`#${d}-eligible`).inputValue(), '0', 'the counts start again');
+  // A note for the family, then finish: held, counted as 1 of the 8 sessions.
+  await m.locator('#coach-note').fill('Strong serve today.');
+  await m.getByTestId('save-note').click();
+  await m.getByText('Saved', { exact: true }).waitFor();
+  const cp = mock.coachPlans.find((x) => x.player_id === AYLIN);
+  const before = mock.coachSessions.filter((x) => x.plan_id === cp.id).length;
+  await m.getByTestId('complete-session').click();
+  await m.getByTestId('finish-sheet').waitFor();
+  await m.getByTestId('finish-count').getByText('Counts as 1 of the 8 sessions agreed with the family.').waitFor();
+  await m.getByTestId('finish-cancelled').click();
+  await m.getByTestId('finish-count').getByText('Doesn’t count as a session.').waitFor();
+  await m.getByTestId('finish-held').click();
+  await shot(m, 'run-session-finish');
+  await m.getByTestId('finish-save').click();
+  await m.getByTestId('run-finished').getByText('Finished · Held').waitFor();
+  await m.getByTestId('run-status').getByText('Held').waitFor();
+  const logged = mock.coachSessions.filter((x) => x.plan_id === cp.id);
+  assert.equal(logged.length, before + 1);
+  assert.equal(logged.at(-1).status, 'held');
+  assert.equal(logged.at(-1).note, 'Strong serve today.');
+  for (let i = 0; i < 50 && mock.docs.get('academy/data/plans/plan-deniz').data.sessions.find((x) => x.id === 'd2').status !== 'completed'; i++) await m.waitForTimeout(100);
+  const d2 = mock.docs.get('academy/data/plans/plan-deniz').data.sessions.find((x) => x.id === 'd2');
+  assert.equal(d2.status, 'completed');
+  assert.equal(d2.coachNote, 'Strong serve today.');
+  await shot(m, 'run-session-done');
+  await m.getByTestId('reopen-session').click();
+  await m.getByTestId('complete-session').waitFor();
+});
 await step('coach: Drills and Matches open under the same bars', async () => {
   await m.getByTestId('nav-library').click();
   await m.waitForTimeout(300);
@@ -672,6 +733,7 @@ await step('Persian on a 320px phone: the parent and coach homes fit', async () 
     ['mert@example.com', 'planner'],
     ['mert@example.com', 'plansession-new'],
     ['mert@example.com', 'progress'],
+    ['mert@example.com', 'session-d2'],
     ['aylin@example.com', 'progress'],
   ]) {
     const p = await person({ viewport: { width: 320, height: 640 }, lang: 'fa' });

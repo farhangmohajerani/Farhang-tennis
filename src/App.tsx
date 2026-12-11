@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useRoute } from './lib/router';
 import { Toasts } from './components/ui';
+import { CoachSessionPage } from './screens/SessionScreens';
 import { Layout } from './components/Layout';
 import { Dashboard } from './pages/Dashboard';
 import { Library } from './pages/Library';
@@ -45,6 +46,8 @@ export function App() {
   else if (coach && name === 'planner') full = <CoachPlannerPage planId={param} key={param} />;
   else if (coach && name === 'plansession') full = <PlanSessionPage param={param} key={param} />;
   else if (coach && name === 'progress') full = <CoachProgressPage />;
+  // Running or logging one session (no design screen: built from the PlanSession pieces).
+  else if (coach && name === 'session') full = <CoachSessionPage sessionId={param} key={param} />;
   if (full)
     return (
       <>

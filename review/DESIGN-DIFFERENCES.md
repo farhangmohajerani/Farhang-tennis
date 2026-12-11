@@ -8,7 +8,7 @@ Farhang to review, and changes are made where he asks.
 Status: **open** = waiting for a decision, **agreed** = Farhang said keep it
 this way, **to do** = must be done before going live.
 
-Last updated: step 5 (planner, plan session, progress)
+Last updated: step 6a (run or log a session)
 
 ---
 
@@ -105,6 +105,19 @@ Last updated: step 5 (planner, plan session, progress)
 | 5.5 | **Progress (ProgressFamily)** for parents and players as designed: "Deniz · since 1 Dec", "By area" with stars and ↑ Better / → Same / ↓ Lower / New, and "Practice to match" per drill ("88% in practice, 63% in matches… about 3 times out of 4"). Before a first test, or before a drill is measured in a match, a short line says when it will show. | | open |
 | 5.6 | **Coach progress** is the same page with a back button to the player and two extras: **"By drill"** (first test → now, per drill) and **"All the numbers"**, which opens the older detailed page (charts, tables) in the older look. | The design has no coach progress page; coaches need the detail. | open |
 | 5.7 | The demo (no accounts) keeps the older planner and progress pages. | Only the online app follows the design. | open |
+
+## Step 6: pages the design has no screen for
+
+These pages are restyled with the design's pieces (type, buttons, cards, bars). There is nothing to
+match exactly, so every choice here is open for Farhang's review.
+
+| # | What the app does | Why | Status |
+|---|---|---|---|
+| 6.1 | **Run or log a session (coach)** is a full screen like Plan session: "Deniz Kaya · Session 2 of 8", "Session 2", the date, time and court, a status tag (Planned / Today / Held / Didn’t happen), "Edit the plan", then one card per drill. A drill opens to: "When to count it" (from the drill) with "See the drill"; **Where**: Test / Practice / Match; the four counts with + and −; "How the misses went" (folded); notes only coaches see; **This round** with the three numbers and stars; "Save this result"; the saved results with Remove (tap twice). Then "Note for the family" and **Finish session**. | Built from the PlanSession and CoachPlanner pieces. | open |
+| 6.2 | **The four counts have plain names**, each with a short line under it: **Chances** (the ball allowed the shot), **Tried** (went for it), **Right choice** (tried at the right moment), **Made it** (right choice, and it worked). The three numbers are **Goes for it**, **Right choice** and **Makes it**. The old page said Eligible opportunities, Attempts, Correct decisions, Successful executions, and Attempt / Decision / Execution accuracy. Test is the old "Baseline". | Shorter on a phone, and the same words a parent would use. Easy to change back to the method's terms. | open |
+| 6.3 | **"Finish session" asks how it went: Held / Didn’t come / Cancelled.** It marks the planned session done and also counts it against the sessions agreed with the family (Cancelled is recorded but not counted), so the coach no longer logs it twice. When all agreed sessions are used, it is marked done but not counted, with a line saying so. "Reopen the session" puts it back to planned, but it stays counted. The older "Log a session" box on the player's page is still there for sessions that were not in the plan. | Before, the session page and the player page each had their own "log", and neither knew about the other. | open |
+| 6.4 | **The note for the family** is saved with "Save note" and also goes with the session when it is finished (what the family sees in the session history). | | open |
+| 6.5 | The old page's session switcher (a list of every session at the top) is gone: the coach opens a session from Today or the planner. | One session at a time, like the planner. | open |
 
 ## Fixes found while testing
 
