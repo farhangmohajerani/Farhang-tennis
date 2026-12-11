@@ -12,6 +12,7 @@ import { Badge, Button, Card, cx, Empty, Field, Icon, inputCls, PageHeader, Sect
 import { MatchRow, roundLabel, scoreLine, surfaceLabel, useCanChart, useCanEdit, useMatchRights, LiveElsewhere } from '../components/MatchBits';
 import { Seg } from './MatchSetup';
 import { fmtMetric, metricLabel } from './TournamentDetail';
+import { CompeteScreen } from '../screens/CompeteScreen';
 
 const SEASON_METRICS: GoalMetric[] = ['firstServeIn', 'firstServeWon', 'secondServeWon', 'returnPointsWon', 'breakPointsSaved', 'doubleFaults', 'winners', 'unforcedErrors'];
 
@@ -50,7 +51,7 @@ function TournamentCard({ tour }: { tour: Tournament }) {
   );
 }
 
-function NewTournament({ playerId, onClose }: { playerId: string; onClose: () => void }) {
+export function NewTournament({ playerId, onClose }: { playerId: string; onClose: () => void }) {
   const { dispatch, t, toast } = useStore();
   const [f, setF] = useState({ name: '', start: '', end: '', category: '', surface: null as Tournament['surface'] });
   const valid = f.name.trim() && f.start && f.end && f.end >= f.start;
@@ -107,6 +108,12 @@ function LiveAction({ m }: { m: Match }) {
 }
 
 export function Compete({ tab }: { tab: 'matches' | 'tournaments' }) {
+  const { adapter } = useStore();
+  // The online app has the design's page; the demo keeps the older one.
+  return adapter.social ? <CompeteScreen tab={tab} /> : <CompeteOld tab={tab} />;
+}
+
+function CompeteOld({ tab }: { tab: 'matches' | 'tournaments' }) {
   const { state, t } = useStore();
   const player = activePlayer(state);
   const canEdit = useCanEdit();

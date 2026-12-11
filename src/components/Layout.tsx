@@ -108,7 +108,8 @@ export function Layout({ route, children }: { route: string; children: ReactNode
   // The online app: the design's top bar (brand, bell, you) and bottom bar on every page.
   if (social && me) {
     const kind: NavKind = isCoach ? 'coach' : 'family';
-    const home = route === 'dashboard';
+    // Home and the matches page are phone columns in the design's style.
+    const home = route === 'dashboard' || route === 'matches' || route === 'tournaments';
     const matchy = ['matches', 'tournaments', 'match', 'newmatch', 'tournament'].includes(route);
     const active = matchy ? 'matches' : route === 'drill' ? 'library' : route;
     // Pages about one player: tabs to switch (a parent's children, a coach's players).

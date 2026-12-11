@@ -25,7 +25,7 @@ import { Avatar, Icon, P, S, isFa } from './kit';
 type F = ReturnType<typeof homeText>;
 
 /* ───────── shared pieces ───────── */
-const card: CSSProperties = { border: '2px solid var(--tp-card-line)', borderRadius: 16, background: 'var(--tp-surface)', boxSizing: 'border-box' };
+export const card: CSSProperties = { border: '2px solid var(--tp-card-line)', borderRadius: 16, background: 'var(--tp-surface)', boxSizing: 'border-box' };
 const link: CSSProperties = {
   border: 0,
   padding: 0,
@@ -39,17 +39,17 @@ const link: CSSProperties = {
   cursor: 'pointer',
   minHeight: 32,
 };
-const btnReset: CSSProperties = { width: 'calc(100% - 40px)', margin: '0 20px', fontFamily: 'inherit', color: 'var(--tp-ink)', textAlign: 'start', cursor: 'pointer', boxSizing: 'border-box' };
-const sub: CSSProperties = { display: 'block', fontSize: 15, color: 'var(--tp-muted)' };
-const chev = <Icon d={P.next} size={20} sw={2.4} color="var(--tp-muted)" style={{ flexShrink: 0, transform: isFa() ? 'scaleX(-1)' : undefined }} />;
+export const btnReset: CSSProperties = { width: 'calc(100% - 40px)', margin: '0 20px', fontFamily: 'inherit', color: 'var(--tp-ink)', textAlign: 'start', cursor: 'pointer', boxSizing: 'border-box' };
+export const sub: CSSProperties = { display: 'block', fontSize: 15, color: 'var(--tp-muted)' };
+export const chev = <Icon d={P.next} size={20} sw={2.4} color="var(--tp-muted)" style={{ flexShrink: 0, transform: isFa() ? 'scaleX(-1)' : undefined }} />;
 
-function useH() {
+export function useH() {
   const { lang } = useStore();
   return { h: homeText(lang), c: coachText(lang), lang };
 }
 
 /** A section heading with an optional link on the other side. */
-function Head({ children, aside, first, tight, id }: { children: ReactNode; aside?: ReactNode; first?: boolean; tight?: boolean; id?: string }) {
+export function Head({ children, aside, first, tight, id }: { children: ReactNode; aside?: ReactNode; first?: boolean; tight?: boolean; id?: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, margin: `${first ? 20 : 32}px 20px ${tight ? 4 : 12}px` }}>
       <h2 id={id} style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
@@ -90,7 +90,7 @@ const pill = (bg: string, color = 'var(--tp-ink)'): CSSProperties => ({
   fontSize: 14,
   fontWeight: 700,
 });
-const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n;
+export const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 
 function greeting(h: F, name: string) {
   const hr = new Date().getHours();
@@ -309,7 +309,7 @@ function NoCoachCard({ name, self }: { name: string; self: boolean }) {
 }
 
 /** Dashed card: "Set a goal for Deniz". */
-function SetGoalCard({ cp, self }: { cp: CoachPlan; self: boolean }) {
+function SetGoalCard({ cp, self, started }: { cp: CoachPlan; self: boolean; started: boolean }) {
   const { h } = useH();
   return (
     <button
@@ -325,10 +325,20 @@ function SetGoalCard({ cp, self }: { cp: CoachPlan; self: boolean }) {
       </svg>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'block', fontSize: 17, fontWeight: 700 }}>{self ? h('setGoalSelf') : h('setGoalFor', { name: firstName(cp.playerName) })}</span>
-        <span style={{ ...sub, marginTop: 2 }}>{h('setGoalSub', { coach: firstName(cp.coach.name) })}</span>
+        <span style={{ ...sub, marginTop: 2 }}>{h(started ? 'setGoalNext' : 'setGoalSub', { coach: firstName(cp.coach.name) })}</span>
       </span>
       {chev}
     </button>
+  );
+}
+
+/** Have this player's sessions started? (sessions used on the agreement, a session done, or a test logged) */
+function hasStarted(state: AppState, playerId: string, cp: CoachPlan) {
+  return (
+    cp.used > 0 ||
+    cp.history.some((x) => x.status === 'held') ||
+    state.plans.some((p) => p.playerId === playerId && p.sessions.some((x) => x.status === 'completed')) ||
+    playerLogs(state, playerId).length > 0
   );
 }
 
@@ -358,7 +368,8 @@ function NextSlot({ player, self }: { player: Player; self: boolean }) {
       {/* The agreement card carries "Next session" itself (ParentHomeNext). */}
       {next || !cp ? <Head>{h('nextSession')}</Head> : <div style={{ height: 16 }} />}
       {body}
-      {cp && !cp.goal && <SetGoalCard cp={cp} self={self} />}
+      {/* Only while no goal is set; once sessions have started it is about the next sessions, not the first. */}
+      {cp && !cp.goal && <SetGoalCard cp={cp} self={self} started={hasStarted(state, player.id, cp)} />}
     </>
   );
 }
@@ -425,8 +436,19 @@ function progressTiles(state: AppState, player: Player): Tile[] {
 function ProgressSection({ player, self }: { player: Player; self: boolean }) {
   const { h, lang } = useH();
   const { state } = useStore();
+  const coaching = useFamilyCoaching();
   const tiles = progressTiles(state, player);
-  if (!tiles.length) return null;
+  // Nothing to compare yet: say when it will show (a player, or a child who has a coach).
+  if (!tiles.length && !self && !(coaching?.plans ?? []).some((p) => p.playerId === player.id)) return null;
+  if (!tiles.length)
+    return (
+      <>
+        <Head tight>{self ? h('myProgress') : h('progress')}</Head>
+        <p style={{ ...card, margin: '0 20px', padding: 16, fontSize: 15, lineHeight: 1.5, color: 'var(--tp-muted)', borderStyle: 'dashed' }} data-testid="home-progress-empty">
+          {self ? h('progressEmptySelf') : h('progressEmpty', { name: firstName(player.name) })}
+        </p>
+      </>
+    );
   const color = { better: 'var(--tp-good)', same: 'var(--tp-muted)', worse: 'var(--tp-bad)' };
   return (
     <>
@@ -583,20 +605,61 @@ function FamilyAttention({ players, self }: { players: Player[]; self: boolean }
   const { h } = useH();
   const coaching = useFamilyCoaching();
   const ids = new Set(players.map((p) => p.id));
-  const countered = (coaching?.requests ?? []).filter((r) => r.status === 'countered' && ids.has(r.playerId));
+  const reqs = (coaching?.requests ?? []).filter((r) => ids.has(r.playerId));
+  const plans = (coaching?.plans ?? []).filter((p) => ids.has(p.playerId));
+  const week = toISO(new Date(Date.now() - 7 * 864e5));
+  const rows: { key: string; letter: string; title: string; line: string; to: string; bg?: string }[] = [];
+  const who = (r: { playerName: string }) => firstName(r.playerName);
+  // A coach changed a request (new coach, or more sessions): review it.
+  for (const r of [...reqs, ...plans.map((p) => p.openMore).filter((x): x is CoachRequest => !!x && ids.has(x.playerId))])
+    if (r.status === 'countered')
+      rows.push({
+        key: `req-${r.id}`,
+        letter: r.coach.name.charAt(0).toUpperCase(),
+        title: r.kind === 'more' ? h('moreChanged', { coach: firstName(r.coach.name) }) : self ? h('changedSelf', { coach: firstName(r.coach.name) }) : h('changedFor', { coach: firstName(r.coach.name), name: who(r) }),
+        line: h('review'),
+        to: `coaches-req-${r.id}`,
+      });
+  // A coach said no, or never answered, in the last week, and the child has no coach or open request yet: find another.
+  for (const r of reqs)
+    if (
+      r.kind === 'new' &&
+      (r.status === 'declined' || r.status === 'expired') &&
+      (r.respondedAt ?? r.expiresAt).slice(0, 10) >= week &&
+      !plans.some((p) => p.playerId === r.playerId) &&
+      !reqs.some((x) => x.playerId === r.playerId && x.kind === 'new' && (x.status === 'pending' || x.status === 'countered' || (x.createdAt > r.createdAt && x.status !== 'cancelled')))
+    )
+      rows.push({
+        key: `req-${r.id}`,
+        letter: r.coach.name.charAt(0).toUpperCase(),
+        bg: 'var(--tp-chip)',
+        title:
+          r.status === 'declined'
+            ? self
+              ? h('declinedSelf', { coach: firstName(r.coach.name) })
+              : h('declinedFor', { coach: firstName(r.coach.name), name: who(r) })
+            : self
+              ? h('expiredSelf', { coach: firstName(r.coach.name) })
+              : h('expiredFor', { coach: firstName(r.coach.name), name: who(r) }),
+        line: h('findAnother'),
+        to: `coaches-req-${r.id}`,
+      });
+  // Every agreed session is used and nobody has asked for more yet.
+  for (const p of plans)
+    if (p.sessions != null && p.used >= p.sessions && !p.openMore)
+      rows.push({
+        key: `used-${p.id}`,
+        letter: p.coach.name.charAt(0).toUpperCase(),
+        title: self ? h('allUsedSelf', { n: p.sessions }) : h('allUsedFor', { name: who(p), n: p.sessions }),
+        line: h('askMore', { coach: firstName(p.coach.name) }),
+        to: `coaches-more-${p.id}`,
+      });
   const incoming = <IncomingRequestsCard />;
   return (
     <>
-      {countered.length > 0 && <Head>{h('attention')}</Head>}
-      {countered.map((r) => (
-        <AttentionRow
-          key={r.id}
-          letter={r.coach.name.charAt(0).toUpperCase()}
-          title={self ? h('changedSelf', { coach: firstName(r.coach.name) }) : h('changedFor', { coach: firstName(r.coach.name), name: firstName(r.playerName) })}
-          line={h('review')}
-          onClick={() => navigate(`coaches-req-${r.id}`)}
-          testId={`attention-req-${r.id}`}
-        />
+      {rows.length > 0 && <Head>{h('attention')}</Head>}
+      {rows.map((r) => (
+        <AttentionRow key={r.key} letter={r.letter} bg={r.bg} title={r.title} line={r.line} onClick={() => navigate(r.to)} testId={`attention-${r.key}`} />
       ))}
       <div className="nodk" style={{ margin: '0 20px' }}>
         {incoming}

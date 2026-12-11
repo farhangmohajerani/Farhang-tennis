@@ -239,6 +239,15 @@ await step('setup: Mert coaches Deniz and Can; Ela’s request is waiting; plans
   log('l2', AYLIN, 'bh-001', null, day(-10), 'baseline', 4);
   log('l3', AYLIN, 'sv-001', 'd1', day(-3), 'practice', 7);
   log('l4', AYLIN, 'bh-001', 'd1', day(-3), 'practice', 4);
+  // Can's first test (forehand 3, serve 4 of 10), then forehand 8 and serve 4 in session 1.
+  log('l5', CAN, 'fh-001', null, day(-14), 'baseline', 3);
+  log('l6', CAN, 'sv-001', null, day(-14), 'baseline', 4);
+  log('l7', CAN, 'fh-001', 'c1', TODAY, 'practice', 8);
+  log('l8', CAN, 'sv-001', 'c1', TODAY, 'practice', 4);
+  // Deniz lost in round of 16 at a past tournament, and won a practice match.
+  tour('t-past', AYLIN, 'Ankara Winter Cup', day(-21), day(-19), 'clay');
+  match('m-tour', AYLIN, { kind: 'official', tournamentId: 't-past', round: 'R16', opponent: 'Emre', sets: [{ p: 4, o: 6, tb: null }, { p: 6, o: 7, tb: 5 }], winner: 'o', date: day(-20) });
+  match('m-prac', AYLIN, { opponent: 'Bora', sets: [{ p: 6, o: 2, tb: null }, { p: 6, o: 1, tb: null }], winner: 'p', date: day(-5) });
   match('m-live', AYLIN, { mode: 'live', status: 'live', opponent: 'Ali Yılmaz' });
   match('m-can', CAN, {
     opponent: 'Ali',
@@ -285,7 +294,9 @@ await step('parent: progress against the first test, last session with stars and
   await last.getByRole('img', { name: '3 of 3 stars' }).waitFor();
   await a.getByTestId('family-tournament').getByText('U14 Ankara Open').waitFor();
   await a.getByTestId('family-tournament').getByText('On now').waitFor();
-  assert.equal(await a.getByTestId('home-set-goal').count(), 1, 'no goal yet: "Set a goal for Deniz"');
+  // No goal yet, and Deniz has started with Mert: the card is about the next sessions, not the first.
+  await a.getByTestId('home-set-goal').getByText('Set a goal for Deniz').waitFor();
+  await a.getByTestId('home-set-goal').getByText('Helps Mert plan the next sessions').waitFor();
   await noOverflow(a, 'parent home');
   await shot(a, 'home-parent');
 });
@@ -337,6 +348,12 @@ await step('player: "Hi Can", next session on Court 2, goal, last match, next to
   await last.getByText(`vs Ali · Practice · ${short(day(-1))}`).waitFor();
   await last.getByText('“Served well under pressure in the second set.”').waitFor();
   await c.getByTestId('family-tournament').getByText('In 30 days').waitFor();
+  await c.getByText('My progress').waitFor();
+  await c.getByText('Compared with your first session').waitFor();
+  const pr = c.getByTestId('home-progress');
+  await pr.getByText('Forehand').waitFor();
+  await pr.getByText('↑ better than baseline').waitFor();
+  await pr.getByText('→ same as baseline').waitFor();
   await noOverflow(c, 'player home');
   await shot(c, 'home-player');
 });
@@ -429,7 +446,100 @@ await step('parent: once Mert accepts Ela, her tab shows the agreement and "Set 
   await next.getByText('Topspin Tennis Academy').waitFor();
   await next.getByText('0 of 10 used').waitFor();
   await a.getByTestId('home-set-goal').getByText('Set a goal for Ela').waitFor();
+  await a.getByTestId('home-set-goal').getByText('Helps Mert plan the first session').waitFor();
+  await a.getByTestId('home-progress-empty').getByText('Ela’s progress shows here after the first test with a coach.').waitFor();
   await shot(a, 'home-parent-next');
+});
+
+/* ---------- matches & tournaments ---------- */
+await step('matches: underline tabs, the lime "Start a match", the live match, W/L list with filters, statistics', async () => {
+  await go(m, 'matches');
+  await m.getByTestId(`player-tab-${AYLIN}`).click();
+  const tabs = m.getByTestId('tab-matches');
+  await m.locator('[data-testid="tab-matches"][aria-current="page"]').waitFor();
+  assert.equal(await tabs.innerText().then((x) => x.replace(/\s+/g, ' ')), 'Matches 3');
+  const cta = m.getByTestId('new-match');
+  await cta.getByText('Start a match').waitFor();
+  const bg = await cta.evaluate((e) => getComputedStyle(e).backgroundColor);
+  const tabBg = await m.getByTestId(`player-tab-${AYLIN}`).evaluate((e) => getComputedStyle(e).backgroundColor);
+  assert.notEqual(bg, tabBg, 'the action is not the colour of the player pills');
+  await m.getByTestId('live-banner').getByText('Deniz vs Ali Yılmaz').waitFor();
+  await m.getByTestId('live-banner').getByText('Continue charting', { exact: false }).waitFor();
+  const list = m.getByTestId('match-list');
+  assert.equal(await list.locator('li').count(), 2);
+  await list.getByText('Ankara Winter Cup · Round of 16', { exact: false }).waitFor();
+  await list.getByLabel('Lost').waitFor();
+  await m.getByTestId('filter-tour').click();
+  assert.equal(await list.locator('li').count(), 1);
+  await m.getByTestId('filter-practice').click();
+  await list.getByText('vs Bora').waitFor();
+  await m.getByTestId('filter-all').click();
+  await m.getByTestId('record').getByText('Record 1–1').waitFor();
+  await noOverflow(m, 'matches');
+  await shot(m, 'page-matches');
+  await cta.click();
+  await m.waitForFunction(() => location.hash === '#newmatch');
+});
+await step('tournaments tab: "Add a tournament", coming up and past, with the record', async () => {
+  await go(m, 'matches');
+  await m.getByTestId('tab-tournaments').click();
+  await m.locator('[data-testid="tab-tournaments"][aria-current="page"]').waitFor();
+  await m.getByTestId('open-new-tournament').getByText('Add a tournament').waitFor();
+  await m.getByTestId('upcoming-tournaments').getByText('U14 Ankara Open').waitFor();
+  await m.getByTestId('upcoming-tournaments').getByText('On now').waitFor();
+  const past = m.getByTestId('past-tournaments');
+  await past.getByText('Ankara Winter Cup').waitFor();
+  await past.getByText('0 won · 1 lost').waitFor();
+  await noOverflow(m, 'tournaments');
+  await shot(m, 'page-tournaments');
+  await m.getByTestId('open-new-tournament').click();
+  await m.getByTestId('new-tournament').waitFor();
+  await noOverflow(m, 'new tournament');
+});
+await step('parent: the matches page without the coach’s actions, and a 320px phone', async () => {
+  await go(a, 'matches');
+  await a.getByTestId(`player-tab-${AYLIN}`).click();
+  await a.getByTestId('match-list').waitFor();
+  await a.setViewportSize({ width: 320, height: 640 });
+  await noOverflow(a, 'parent matches 320');
+  await a.setViewportSize({ width: 390, height: 844 });
+  await shot(a, 'page-matches-parent');
+});
+
+/* ---------- needs your attention (family) ---------- */
+await step('parent: all sessions used asks for more; an old "no" is hidden once the child has a coach', async () => {
+  const plan = mock.coachPlans.find((x) => x.player_id === AYLIN);
+  for (let i = 0; i < 8; i++) mock.coachSessions.push({ id: 900 + i, plan_id: plan.id, on_date: day(-20 + i), status: 'held', note: null, logged_by: MERT, created_at: now });
+  mock.coachRequests.push({
+    id: crypto.randomUUID(),
+    kind: 'new',
+    coach_id: MERT,
+    player_id: ELA,
+    plan_id: null,
+    requested_by: AYLIN,
+    sessions: 5,
+    minutes: 60,
+    start_date: null,
+    note: null,
+    status: 'declined',
+    counter: null,
+    reply_note: null,
+    created_at: new Date(Date.now() - 4 * 864e5).toISOString(),
+    expires_at: new Date(Date.now() + 3 * 864e5).toISOString(),
+    responded_at: new Date(Date.now() - 2 * 864e5).toISOString(),
+  });
+  await reload(a);
+  await a.getByTestId(`player-tab-${AYLIN}`).click();
+  const row = a.getByTestId(`attention-used-${plan.id}`);
+  await row.getByText('Deniz has used all 8 sessions').waitFor();
+  await row.getByText('Ask Mert for more').waitFor();
+  await shot(a, 'home-parent-attention');
+  await a.getByTestId(`player-tab-${ELA}`).click();
+  await a.getByTestId('home-set-goal').waitFor();
+  assert.equal(await a.locator('[data-testid^="attention-req-"]').count(), 0, 'Ela has Mert now: the old "no" is not shown');
+  await a.getByTestId(`player-tab-${AYLIN}`).click();
+  await row.click();
+  await a.waitForFunction((id) => location.hash === `#coaches-more-${id}`, plan.id);
 });
 
 /* ---------- Persian, small phone ---------- */
