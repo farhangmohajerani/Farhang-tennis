@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react';
 import { useRoute } from './lib/router';
+import { Toasts } from './components/ui';
 import { Layout } from './components/Layout';
 import { Dashboard } from './pages/Dashboard';
 import { Library } from './pages/Library';
@@ -26,21 +28,30 @@ export function App() {
   const { adapter } = useStore();
   const social = adapter.social ? getSocial() : null;
   const coach = social?.me.kind === 'coach';
+  // Full screens (no app bars) still show the short messages at the bottom.
+  let full: ReactNode = null;
   // Right after sign-up: full screens, without the app's bars.
-  if (name === 'welcome') return <AllSet />;
-  if (name === 'coach-setup') return <CoachSetup step={param} key={param} />;
+  if (name === 'welcome') full = <AllSet />;
+  else if (name === 'coach-setup') full = <CoachSetup step={param} key={param} />;
   // The family screens are full screens with their own bars (design rows "Invite" to "Notifications").
-  if (name === 'family') return <FamilyPage param={param} />;
-  if (name === 'join') return <JoinPage token={param} key={param} />;
-  if (name === 'settings') return <SettingsPage param={param} />;
+  else if (name === 'family') full = <FamilyPage param={param} />;
+  else if (name === 'join') full = <JoinPage token={param} key={param} />;
+  else if (name === 'settings') full = <SettingsPage param={param} />;
   // The coach screens too (design rows "Coaches" and "Coach side").
-  if (name === 'coaches') return <CoachesPage param={param} />;
-  if (name === 'coaching') return <CoachingPage param={param} />;
-  if (name === 'cinvite') return <CoachInvitePage token={param} key={param} />;
+  else if (name === 'coaches') full = <CoachesPage param={param} />;
+  else if (name === 'coaching') full = <CoachingPage param={param} />;
+  else if (name === 'cinvite') full = <CoachInvitePage token={param} key={param} />;
   // A coach's planner, one session's plan and a player's progress (design: CoachPlanner, PlanSession).
-  if (coach && name === 'planner') return <CoachPlannerPage planId={param} key={param} />;
-  if (coach && name === 'plansession') return <PlanSessionPage param={param} key={param} />;
-  if (coach && name === 'progress') return <CoachProgressPage />;
+  else if (coach && name === 'planner') full = <CoachPlannerPage planId={param} key={param} />;
+  else if (coach && name === 'plansession') full = <PlanSessionPage param={param} key={param} />;
+  else if (coach && name === 'progress') full = <CoachProgressPage />;
+  if (full)
+    return (
+      <>
+        {full}
+        <Toasts />
+      </>
+    );
   let page;
   switch (name) {
     case 'library':

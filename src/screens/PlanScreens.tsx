@@ -11,13 +11,13 @@ import { planText, howOften } from '../lib/planText';
 import { activePlayer, drillMap, plansForPlayer, primaryPlan } from '../lib/reducer';
 import { playerLogs, stats } from '../lib/selectors';
 import { pct, starsFor } from '../lib/kpi';
-import { findConflicts, todayISO } from '../lib/schedule';
+import { findConflicts, rescheduleAroundTournaments, todayISO } from '../lib/schedule';
 import { uid } from '../lib/id';
 import { useCoachCoaching } from '../pages/Coaches';
 import { matchesQuery } from '../pages/Library';
 import type { CoachPlan } from '../lib/social';
 import type { AppState, Category, Log, Plan, Player, Session } from '../types';
-import { Avatar, BottomNav, Footer, Icon, Primary, S, Screen, Sheet, Top, isFa } from './kit';
+import { Avatar, BottomNav, Footer, Icon, Outline, Primary, S, Screen, Sheet, Top, isFa } from './kit';
 import { Head, Stars, card, chev, firstName, sub } from './HomeScreens';
 
 type F = ReturnType<typeof planText>;
@@ -90,7 +90,7 @@ function when(lang: string, s: Pick<Session, 'date' | 'time'>) {
 /* ───────── CoachPlanner ───────── */
 export function CoachPlannerPage({ planId }: { planId: string }) {
   const { p, lang } = useP();
-  const { state, t } = useStore();
+  const { state, t, dispatch, toast } = useStore();
   const { player, plan, cp } = usePlanning(planId);
   const [showLogged, setShowLogged] = useState(false);
   if (!player)
@@ -101,10 +101,16 @@ export function CoachPlannerPage({ planId }: { planId: string }) {
     );
   const today = todayISO();
   const sessions = [...(plan?.sessions ?? [])].sort((a, b) => a.index - b.index);
-  const clashes = findConflicts(
-    sessions,
-    state.tournaments.filter((x) => x.playerId === player.id),
-  );
+  const tournaments = state.tournaments.filter((x) => x.playerId === player.id);
+  const clashes = findConflicts(sessions, tournaments);
+  // Move sessions off tournament days (the ones after them move too), then save.
+  const reschedule = () => {
+    if (!plan) return;
+    const moved = rescheduleAroundTournaments(sessions, tournaments);
+    const n = moved.filter((m) => m.date !== sessions.find((x) => x.id === m.id)?.date).length;
+    dispatch({ type: 'savePlan', plan: { ...plan, sessions: moved } });
+    toast(n === 1 ? p('rescheduled1') : p('rescheduledN', { n }));
+  };
   // Logged sessions at the start fold away ("Sessions 1–3 logged · Show").
   let fold = 0;
   while (fold < sessions.length && sessions[fold].status !== 'planned') fold++;
@@ -125,6 +131,15 @@ export function CoachPlannerPage({ planId }: { planId: string }) {
       {cp && (
         <div style={{ margin: '16px 20px 0', padding: '14px 16px', borderRadius: 14, background: 'var(--tp-chip)', fontSize: 16, lineHeight: 1.45 }} data-testid="planner-band">
           <strong>{cp.sessions ? p('usedLeft', { used: cp.used, left: Math.max(0, cp.sessions - cp.used) }) : p('usedOnly', { used: cp.used })}</strong> {goal ? p('goalLine', { goal }) : p('noGoal')}
+        </div>
+      )}
+      {clashes.length > 0 && (
+        <div style={{ margin: '12px 20px 0', padding: '14px 16px', borderRadius: 14, background: 'var(--tp-warn-soft)' }} data-testid="planner-clash">
+          <p style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{clashes.length === 1 ? p('clash1') : p('clashN', { n: clashes.length })}</p>
+          <p style={{ margin: '4px 0 12px', fontSize: 15, lineHeight: 1.45 }}>{clashes.length === 1 ? p('clashSub1') : p('clashSub')}</p>
+          <Outline onClick={reschedule} testId="reschedule" style={{ height: 48, fontSize: 16 }}>
+            {p('reschedule')}
+          </Outline>
         </div>
       )}
       {folded.length > 0 && (
@@ -343,6 +358,11 @@ export function PlanSessionPage({ param }: { param: string }) {
           <Primary onClick={save} testId="plan-save">
             {p('save')}
           </Primary>
+          {!isNew && draft.status === 'planned' && (
+            <button type="button" onClick={remove} style={{ ...S.textLink, alignSelf: 'center', color: 'var(--tp-bad)', fontSize: 16 }} data-testid="plan-remove">
+              {sure ? p('removeSure') : p('removeSession')}
+            </button>
+          )}
         </Footer>
       }
     >
@@ -493,11 +513,6 @@ export function PlanSessionPage({ param }: { param: string }) {
       {!isNew && draft.date && draft.date <= todayISO() && (
         <button type="button" onClick={() => navigate(`session-${draft.id}`)} style={{ ...S.textLink, margin: '16px 20px 0', alignSelf: 'flex-start', fontSize: 16 }} data-testid="plan-run">
           {p('runLog')}
-        </button>
-      )}
-      {!isNew && draft.status === 'planned' && (
-        <button type="button" onClick={remove} style={{ ...S.textLink, margin: '8px 20px 0', alignSelf: 'flex-start', color: 'var(--tp-bad)', fontSize: 16 }} data-testid="plan-remove">
-          {sure ? p('removeSure') : p('removeSession')}
         </button>
       )}
       {picking && (

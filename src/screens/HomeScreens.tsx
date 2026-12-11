@@ -998,7 +998,7 @@ export function CoachHome() {
         <>
           <Head
             aside={
-              <SeeLink to="planner" testId="week-planner">
+              <SeeLink to="coaching-players" testId="week-planner">
                 {count(week.length)}
               </SeeLink>
             }
@@ -1014,7 +1014,14 @@ export function CoachHome() {
                 <li key={d} style={{ flex: 1, minWidth: 0 }}>
                   <button
                     type="button"
-                    onClick={() => navigate('planner')}
+                    onClick={() => {
+                      // One player at a time: one session opens its plan; several open the player list.
+                      const that = week.filter((x) => x.s.date === d);
+                      if (that.length === 1 && that[0].player) {
+                        dispatch({ type: 'setActivePlayer', id: that[0].player.id });
+                        navigate(`plansession-${that[0].s.id}`);
+                      } else navigate('coaching-players');
+                    }}
                     aria-label={label}
                     aria-current={on ? 'date' : undefined}
                     style={{

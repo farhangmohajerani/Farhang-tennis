@@ -396,7 +396,10 @@ await step('coach: needs your attention (1 new request, 1 session to log), this 
   await noOverflow(m, 'coach home');
   await shot(m, 'home-coach');
 });
-await step('coach: "Log now" opens that session', async () => {
+await step('coach: "This week" opens the players (one player at a time); "Log now" opens that session', async () => {
+  await m.getByTestId('week-planner').click();
+  await m.waitForFunction(() => location.hash === '#coaching-players');
+  await go(m, 'dashboard');
   await m.getByTestId('log-now-c2').click();
   await m.waitForFunction(() => location.hash === '#session-c2');
 });
@@ -423,12 +426,21 @@ await step('planner: Deniz’s plan from his page: used and left, logged session
   // Tonight's session falls on the U14 Ankara Open: the row says so.
   await m.getByTestId('plan-row-2').getByText('Clashes with U14 Ankara Open').waitFor();
   await m.getByTestId('plan-row-2').getByText('Tournament').waitFor();
+  await m.getByTestId('planner-clash').getByText('1 session falls on a tournament').waitFor();
   for (let i = 4; i <= 8; i++) await m.getByTestId(`plan-row-${i}`).getByText('No date yet').waitFor();
   await m.locator('[data-testid="nav-coaching"][aria-current="page"]').waitFor();
   await noOverflow(m, 'planner');
   await shot(m, 'coach-planner');
   await m.getByTestId('planner-show-logged').click();
   await m.getByTestId('plan-row-1').getByText('Logged').waitFor();
+  // "Move around tournaments": tonight's session moves to tomorrow, after the one-day tournament.
+  await m.getByTestId('reschedule').click();
+  await m.getByText('1 session moved').waitFor();
+  await m.getByTestId('plan-row-2').getByText(`${short(day(1))} · 23:59`).waitFor();
+  assert.equal(await m.getByTestId('planner-clash').count(), 0);
+  const d2 = () => mock.docs.get('academy/data/plans/plan-deniz').data.sessions.find((x) => x.id === 'd2').date;
+  for (let i = 0; i < 50 && d2() !== day(1); i++) await m.waitForTimeout(100);
+  assert.equal(d2(), day(1), 'saved');
 });
 await step('plan session 3: time, court, focus and a drill with its "why"; saved, the planner shows it', async () => {
   await m.getByTestId('plan-row-3').click();
@@ -468,6 +480,11 @@ await step('a "No date yet" row plans session 4 (a date is needed); it can be re
   await m.getByTestId('plan-row-4').getByText(short(day(7))).waitFor();
   assert.equal(await m.getByText('No date yet').count(), 4);
   await m.getByTestId('plan-row-4').click();
+  // Under "Save session", in the middle.
+  const [save, rm] = [await m.getByTestId('plan-save').boundingBox(), await m.getByTestId('plan-remove').boundingBox()];
+  assert.ok(rm.y > save.y, 'Remove is below Save');
+  assert.ok(Math.abs(rm.x + rm.width / 2 - (save.x + save.width / 2)) < 2, 'Remove is centred');
+  await shot(m, 'plan-session-remove');
   await m.getByTestId('plan-remove').click();
   await m.getByTestId('plan-remove').getByText('Tap again to remove it').waitFor();
   await m.getByTestId('plan-remove').click();
