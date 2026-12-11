@@ -436,15 +436,30 @@ await step('planner: Deniz’s plan from his page: used and left, logged session
   // "Move around tournaments": tonight's session moves to tomorrow, after the one-day tournament.
   await m.getByTestId('reschedule').click();
   await m.getByText('1 session moved').waitFor();
+  await toastClear(m, 'planner');
   await m.getByTestId('plan-row-2').getByText(`${short(day(1))} · 23:59`).waitFor();
   assert.equal(await m.getByTestId('planner-clash').count(), 0);
   const d2 = () => mock.docs.get('academy/data/plans/plan-deniz').data.sessions.find((x) => x.id === 'd2').date;
   for (let i = 0; i < 50 && d2() !== day(1); i++) await m.waitForTimeout(100);
   assert.equal(d2(), day(1), 'saved');
 });
+// A message at the bottom never covers what is pinned there (the Save footer, the bottom bar).
+async function toastClear(pg, what) {
+  const boxes = await pg.evaluate(() => {
+    const r = (el) => el.getBoundingClientRect();
+    const toasts = [...document.querySelectorAll('[data-testid="toasts"] > div')].map(r);
+    const docks = [...document.querySelectorAll('[data-dock]')].map(r).filter((b) => b.height);
+    return { toasts: toasts.map((b) => [b.top, b.bottom]), docks: docks.map((b) => [b.top, b.bottom]) };
+  });
+  assert.ok(boxes.toasts.length, `${what}: a message is showing`);
+  for (const [t, b] of boxes.toasts) for (const [dt, db] of boxes.docks) assert.ok(b <= dt || t >= db, `${what}: message ${t}-${b} overlaps ${dt}-${db}`);
+}
 await step('plan session 3: time, court, focus and a drill with its "why"; saved, the planner shows it', async () => {
   await m.getByTestId('plan-row-3').click();
   await m.getByTestId('plan-session').waitFor();
+  // "1 session moved" is still showing: above the Save footer, not on it.
+  await toastClear(m, 'plan session');
+  await shot(m, 'plan-session-toast');
   await m.getByRole('heading', { name: 'Plan session 3' }).waitFor();
   await m.getByText('Deniz Kaya · Session 3 of 8').waitFor();
   await m.getByTestId('plan-time').fill('16:30');

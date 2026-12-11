@@ -111,6 +111,7 @@ Last updated: step 5 (planner, plan session, progress)
 | # | What | Status |
 |---|---|---|
 | F.1 | The short messages at the bottom of the screen ("Session saved", "Logged", "Copied"…) never showed on the full screens (family, coach, settings, planner). They show everywhere now. | done |
+| F.2 | Those messages sat on top of the Save button and the Remove link, and the same message could stack twice. They now sit just above whatever is pinned to the bottom (the Save footer, the bottom bar), and a repeated message replaces the old one. | done |
 
 ## Before going live (to do)
 

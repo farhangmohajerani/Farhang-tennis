@@ -360,6 +360,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
       </footer>
 
       <nav
+        data-dock=""
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface md:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)', paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}
         aria-label="Main mobile"

@@ -203,10 +203,43 @@ export function Empty({ children }: { children: ReactNode }) {
 
 export function Toasts() {
   const { toasts } = useStore();
+  // Sit just above whatever is pinned to the bottom (the Save button footer, the bottom bar),
+  // so a message never covers a button.
+  const [bottom, setBottom] = useState(84);
+  useEffect(() => {
+    if (!toasts.length) return;
+    const place = () => {
+      const h = window.innerHeight;
+      // Walk up from the bottom edge: the bottom bar, then a footer resting on it, and so on.
+      const boxes = [...document.querySelectorAll<HTMLElement>('[data-dock]')].map((el) => el.getBoundingClientRect()).filter((r) => r.height);
+      boxes.sort((a, b) => b.bottom - a.bottom);
+      let top = h;
+      for (const r of boxes) if (r.bottom >= top - 2 && r.top < top) top = r.top;
+      setBottom(Math.round(h - top) + 12);
+    };
+    place();
+    // Again when the page changes underneath (a new screen opens with its own footer).
+    let frame = 0;
+    const soon = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    };
+    const watch = new MutationObserver(soon);
+    watch.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', soon);
+    window.addEventListener('scroll', soon, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+      window.removeEventListener('resize', soon);
+      window.removeEventListener('scroll', soon, true);
+    };
+  }, [toasts]);
   return (
     <div
       className="pointer-events-none fixed inset-x-0 z-50 flex flex-col items-center gap-2 px-4"
-      style={{ bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))' }}
+      style={{ bottom }}
+      data-testid="toasts"
       aria-live="polite"
       role="status"
     >

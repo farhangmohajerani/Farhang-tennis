@@ -153,7 +153,7 @@ export const Grow = () => <div style={{ flexGrow: 1 }} />;
 
 /** The bar pinned under the content: the main button(s). */
 export function Footer({ children, style }: { children: ReactNode; style?: CSSProperties }) {
-  return <div style={{ ...S.footer, position: 'sticky', bottom: 0, paddingBottom: 'max(28px, env(safe-area-inset-bottom, 0px))', ...style }}>{children}</div>;
+  return <div data-dock="" style={{ ...S.footer, position: 'sticky', bottom: 0, paddingBottom: 'max(28px, env(safe-area-inset-bottom, 0px))', ...style }}>{children}</div>;
 }
 
 type BtnProps = { children: ReactNode; onClick?: () => void; disabled?: boolean; testId?: string; style?: CSSProperties; type?: 'button' | 'submit' };
@@ -314,6 +314,7 @@ export function BottomNav({ kind, active }: { kind: NavKind; active: string }) {
       className="dk"
       dir={isFa() ? 'rtl' : 'ltr'}
       data-testid="bottom-nav"
+      data-dock=""
       style={{ position: 'sticky', bottom: 0, zIndex: 30, borderTop: '1px solid var(--tp-line)', background: 'var(--tp-surface)', padding: '4px 8px 16px', paddingBottom: 'max(16px, env(safe-area-inset-bottom, 0px))' }}
     >
       <ul style={{ listStyle: 'none', margin: '0 auto', padding: 0, display: 'flex', maxWidth: 464 }}>

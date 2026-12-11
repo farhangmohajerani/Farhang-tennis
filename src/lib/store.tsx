@@ -92,7 +92,8 @@ export function StoreProvider({ initial, adapter, children }: { initial: AppStat
 
   const toast = useCallback((text: string, tone: Toast['tone'] = 'ok') => {
     const id = Date.now() + Math.random();
-    setToasts((ts) => [...ts.slice(-2), { id, text, tone }]);
+    // The same message again replaces the old one instead of stacking.
+    setToasts((ts) => [...ts.filter((x) => x.text !== text).slice(-1), { id, text, tone }]);
     setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), 3200);
   }, []);
 
