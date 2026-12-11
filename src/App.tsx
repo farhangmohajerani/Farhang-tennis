@@ -17,9 +17,15 @@ import { FamilyPage, JoinPage } from './screens/FamilyScreens';
 import { SettingsPage } from './screens/SettingsScreens';
 import { AllSet, CoachSetup } from './screens/Welcome';
 import { CoachesPage, CoachingPage, CoachInvitePage } from './pages/Coaches';
+import { CoachPlannerPage, CoachProgressPage, PlanSessionPage, ProgressPage } from './screens/PlanScreens';
+import { useStore } from './lib/store';
+import { getSocial } from './lib/social';
 
 export function App() {
   const { name, param } = useRoute();
+  const { adapter } = useStore();
+  const social = adapter.social ? getSocial() : null;
+  const coach = social?.me.kind === 'coach';
   // Right after sign-up: full screens, without the app's bars.
   if (name === 'welcome') return <AllSet />;
   if (name === 'coach-setup') return <CoachSetup step={param} key={param} />;
@@ -31,6 +37,10 @@ export function App() {
   if (name === 'coaches') return <CoachesPage param={param} />;
   if (name === 'coaching') return <CoachingPage param={param} />;
   if (name === 'cinvite') return <CoachInvitePage token={param} key={param} />;
+  // A coach's planner, one session's plan and a player's progress (design: CoachPlanner, PlanSession).
+  if (coach && name === 'planner') return <CoachPlannerPage planId={param} key={param} />;
+  if (coach && name === 'plansession') return <PlanSessionPage param={param} key={param} />;
+  if (coach && name === 'progress') return <CoachProgressPage />;
   let page;
   switch (name) {
     case 'library':
@@ -49,6 +59,9 @@ export function App() {
       page = <ParentView />;
       break;
     case 'progress':
+      page = social ? <ProgressPage self={social.me.kind === 'family' && social.me.holder === 'player'} /> : <Progress />;
+      break;
+    case 'progressall':
       page = <Progress />;
       break;
     case 'admin':

@@ -8,7 +8,7 @@ Farhang to review, and changes are made where he asks.
 Status: **open** = waiting for a decision, **agreed** = Farhang said keep it
 this way, **to do** = must be done before going live.
 
-Last updated: step 4 (home screens and the app's bars).
+Last updated: step 5 (planner, plan session, progress)
 
 ---
 
@@ -83,7 +83,7 @@ Last updated: step 4 (home screens and the app's bars).
 | 4.5 | **A coach with no players** sees "No players yet" and one lime **"+ Add your player"**. It asks "Does your player have an account?": **Yes** opens find by name (send a request); **No, not yet** opens the design's Invite players page (make the link, then QR code, Share link, Copy link). The older cards are gone from home, including "Add a player without an account". Connection requests from coaches (the older way to connect) still show under "Needs your attention" in the older look. | Farhang's decision. The design has no empty coach home. | agreed |
 | 4.6 | **Top bar:** the avatar opens Settings; the bell opens notifications (parents) or requests (coaches; the dot shows new requests). A player with their own login has no bell (no notifications for them yet). The old top bar's role picker, language button, "Players" / "My coaches" buttons and the footer (storage, sign out, build number) are gone: Settings has language, sign out and delete account. | As in the design. | agreed |
 | 4.7 | **Bottom bar for coaches is Today, Players, Drills, Matches** (as designed). Each player's page (Players → Deniz) has **"Plan sessions"** (shows the next planned session) and **"See progress"**, which open the planner and progress for that player; Players stays lit in the bottom bar there. The planner also opens from "This week" on Today. Coaches find players by name from **Players → Find a player by name**. | Farhang's decision: the coach works on one player at a time. The design has no coach progress page. | agreed |
-| 4.8 | **Child or player tabs** under the top bar on Sessions, Progress, Matches and the planner when there are two or more. The pages themselves (Sessions, Progress, Matches, Drills, Planner) keep their current look. | Their designs come in a later step. | to do |
+| 4.8 | **Child or player tabs** under the top bar on Sessions, Progress and Matches when there are two or more. Sessions and Drills keep their current look (Matches, Planner and Progress are done: 4.10, step 5). | Their designs come in a later step. | to do |
 | 4.9 | The week strip starts on Monday (also in Persian). | As in the design. | open |
 | 4.10 | **Matches & tournaments is one page with underline tabs** (Matches 3 · Tournaments 2), where the design has two pages (MatchHistory, NewTournaments). The one action is a full-width **lime** "+ Start a match" / "+ Add a tournament" (navy in the design), so it doesn't look like the navy child/player pills. Title "Matches & tournaments"; the child's name above it only when there are no child tabs. | Farhang's request: the old pill tabs competed with the button and the player pills. | agreed |
 | 4.11 | **Matches tab:** live match in green with the score and "Continue charting" / "Follow live"; the design's All / Tournaments / Practice filter only when a child has both kinds; W / L list as designed; the app keeps "Match statistics" and the record under the list. | Statistics are an existing feature the design doesn't show. | open |
@@ -93,6 +93,18 @@ Last updated: step 4 (home screens and the app's bars).
 | 4.15 | **Progress on home** with no first test yet: a dashed card "Your progress shows here after your first test with a coach" (a player, or a child who has a coach). | So the section doesn't silently disappear. | open |
 
 ---
+
+## Step 5: the coach's planner, planning a session, progress
+
+| # | What's different | Why | Status |
+|---|---|---|---|
+| 5.1 | **Planner (CoachPlanner)** is for one player and opens from the player's page (Players → Deniz → Plan sessions), and from "This week" on Today. As designed: used / left and the goal, logged sessions folded ("Session 1 logged · Show"), one row per session, and "No date yet" rows up to the number of sessions agreed with the family. The app adds: a **"Tournament"** tag and "Clashes with U14 Ankara Open" when a session falls on a tournament, a **"Not logged"** tag on a past session nobody logged, a **"Skipped"** tag, and **"+ Add a session"** when there's no agreed number or all are planned. | Things the app already knows that help the coach. | open |
+| 5.2 | **Older planner features not in the design are gone from the online app:** making 10 sessions in one go (start date and weekdays), plan name and priority, moving whole sessions up and down (the date now decides the order), the session type and status lists, the coach's note field, and the tournaments box with "reschedule around tournaments". Tournaments are added on the Matches page. | Not in the design. Tell me if coaches need any of them back. | open |
+| 5.3 | **Plan session (PlanSession)** as designed: date, time, court, focus, drills with minutes and "Why (parents see this)", "+ Add a drill", "Save session". Differences: the **⋮⋮ handle opens Up / Down / Remove** (instead of dragging, so it works for everyone); **"+ Add a drill" opens a search sheet** (instead of the drill library page); a **"Test session (baseline)"** tick box (on for a player's very first session); **"Run or log this session"** once the date has come; **"Remove this session"** (tap twice). A date is needed to save. | Dragging is hard on small phones and with screen readers; the test box keeps progress measured from the right session. | open |
+| 5.4 | The planner has **no player switch**: it shows the player last opened (from their page or a session). | The coach works one player at a time (Farhang's decision in step 4). | open |
+| 5.5 | **Progress (ProgressFamily)** for parents and players as designed: "Deniz · since 1 Dec", "By area" with stars and ↑ Better / → Same / ↓ Lower / New, and "Practice to match" per drill ("88% in practice, 63% in matches… about 3 times out of 4"). Before a first test, or before a drill is measured in a match, a short line says when it will show. | | open |
+| 5.6 | **Coach progress** is the same page with a back button to the player and two extras: **"By drill"** (first test → now, per drill) and **"All the numbers"**, which opens the older detailed page (charts, tables) in the older look. | The design has no coach progress page; coaches need the detail. | open |
+| 5.7 | The demo (no accounts) keeps the older planner and progress pages. | Only the online app follows the design. | open |
 
 ## Before going live (to do)
 

@@ -239,6 +239,8 @@ await step('setup: Mert coaches Deniz and Can; Ela’s request is waiting; plans
   log('l2', AYLIN, 'bh-001', null, day(-10), 'baseline', 4);
   log('l3', AYLIN, 'sv-001', 'd1', day(-3), 'practice', 7);
   log('l4', AYLIN, 'bh-001', 'd1', day(-3), 'practice', 4);
+  // The serve drill measured in a match too (5 of 8, against 7 of 8 in practice).
+  log('l9', AYLIN, 'sv-001', null, day(-2), 'match', 5);
   // Can's first test (forehand 3, serve 4 of 10), then forehand 8 and serve 4 in session 1.
   log('l5', CAN, 'fh-001', null, day(-14), 'baseline', 3);
   log('l6', CAN, 'sv-001', null, day(-14), 'baseline', 4);
@@ -317,6 +319,11 @@ await step('parent: the bottom bar is Home, Sessions, Matches, Progress; per-chi
   await a.getByTestId('nav-progress').click();
   await a.getByTestId('player-tabs').waitFor();
   await a.locator('[data-testid="nav-progress"][aria-current="page"]').waitFor();
+  await a.getByTestId(`player-tab-${AYLIN}`).click();
+  await a.getByTestId('progress-areas').locator('li', { hasText: 'Serve' }).getByText('↑ Better').waitFor();
+  await a.getByText('Compared with Deniz’s first session (the baseline).', { exact: false }).waitFor();
+  assert.equal(await a.getByTestId('progress-drills').count(), 0, 'parents see the design’s page without the coach’s extras');
+  await noOverflow(a, 'parent progress');
   await shot(a, 'page-progress');
   await a.getByTestId('nav-parent').click();
   await a.waitForTimeout(300);
@@ -389,16 +396,99 @@ await step('coach: needs your attention (1 new request, 1 session to log), this 
   await noOverflow(m, 'coach home');
   await shot(m, 'home-coach');
 });
-await step('coach: "Log now" opens that session; the planner sets a start time and a court', async () => {
+await step('coach: "Log now" opens that session', async () => {
   await m.getByTestId('log-now-c2').click();
   await m.waitForFunction(() => location.hash === '#session-c2');
-  await go(m, 'planner');
-  await m.getByTestId('player-tabs').waitFor();
-  await m.getByTestId(`player-tab-${AYLIN}`).click();
-  await m.getByText('Session 3', { exact: true }).first().click();
-  await m.getByTestId('session-time-3').fill('16:30');
-  await m.getByTestId('session-court-3').fill('Court 1');
-  await shot(m, 'planner-time-court');
+});
+
+/* ---------- planner and progress (coach) ---------- */
+const openDeniz = async () => {
+  const cpId = mock.coachPlans.find((x) => x.player_id === AYLIN).id;
+  await go(m, 'coaching-players');
+  await m.getByTestId(`coach-player-${cpId}`).click();
+  await m.getByTestId('coaching-player').waitFor();
+};
+await step('planner: Deniz’s plan from his page: used and left, logged sessions folded, the rest to plan', async () => {
+  await openDeniz();
+  await m.getByTestId('player-planner').getByText(`Next: ${short(TODAY)} · 23:59`).waitFor();
+  await m.getByTestId('player-planner').click();
+  await m.getByTestId('coach-planner').waitFor();
+  await m.getByText('Plan · 8 sessions').waitFor();
+  await m.getByRole('heading', { name: 'Deniz Kaya' }).waitFor();
+  await m.getByTestId('planner-band').getByText('0 used, 8 left.').waitFor();
+  await m.getByTestId('planner-band').getByText('No goal set yet.').waitFor();
+  await m.getByText('Session 1 logged').waitFor();
+  assert.equal(await m.getByTestId('plan-row-1').count(), 0, 'session 1 is folded');
+  await m.getByTestId('plan-row-2').getByText(`${short(TODAY)} · 23:59`).waitFor();
+  // Tonight's session falls on the U14 Ankara Open: the row says so.
+  await m.getByTestId('plan-row-2').getByText('Clashes with U14 Ankara Open').waitFor();
+  await m.getByTestId('plan-row-2').getByText('Tournament').waitFor();
+  for (let i = 4; i <= 8; i++) await m.getByTestId(`plan-row-${i}`).getByText('No date yet').waitFor();
+  await m.locator('[data-testid="nav-coaching"][aria-current="page"]').waitFor();
+  await noOverflow(m, 'planner');
+  await shot(m, 'coach-planner');
+  await m.getByTestId('planner-show-logged').click();
+  await m.getByTestId('plan-row-1').getByText('Logged').waitFor();
+});
+await step('plan session 3: time, court, focus and a drill with its "why"; saved, the planner shows it', async () => {
+  await m.getByTestId('plan-row-3').click();
+  await m.getByTestId('plan-session').waitFor();
+  await m.getByRole('heading', { name: 'Plan session 3' }).waitFor();
+  await m.getByText('Deniz Kaya · Session 3 of 8').waitFor();
+  await m.getByTestId('plan-time').fill('16:30');
+  await m.getByTestId('plan-court').fill('Court 1');
+  await m.getByTestId('plan-focus').fill('Serve and first ball');
+  await m.getByTestId('plan-add-drill').click();
+  await m.getByTestId('drill-sheet').waitFor();
+  await m.getByTestId('drill-search').fill('serve');
+  await m.locator('[data-testid^="pick-"]').first().click();
+  const items = m.getByTestId('plan-drills').locator('li');
+  assert.equal(await items.count(), 1);
+  await items.first().locator('input').fill('Win more points on first serve');
+  await noOverflow(m, 'plan session');
+  await shot(m, 'plan-session');
+  await m.getByTestId('plan-save').click();
+  await m.getByTestId('coach-planner').waitFor();
+  await m.getByTestId('plan-row-3').getByText(`${short(day(4))} · 16:30`).waitFor();
+  await m.getByTestId('plan-row-3').getByText('1 drill · Court 1').waitFor();
+  const saved = JSON.parse(JSON.stringify(mock.docs.get('academy/data/plans/plan-deniz').data));
+  const s3 = saved.sessions.find((x) => x.index === 3);
+  assert.equal(s3.time, '16:30');
+  assert.equal(s3.focus, 'Serve and first ball');
+  assert.equal(s3.items[0].reason, 'Win more points on first serve');
+});
+await step('a "No date yet" row plans session 4 (a date is needed); it can be removed again', async () => {
+  await m.getByTestId('plan-row-4').click();
+  await m.getByRole('heading', { name: 'Plan session 4' }).waitFor();
+  await m.getByTestId('plan-save').click();
+  await m.getByTestId('plan-need-date').getByText('Choose a date.').waitFor();
+  await m.getByTestId('plan-date').fill(day(7));
+  await m.getByTestId('plan-save').click();
+  await m.getByTestId('coach-planner').waitFor();
+  await m.getByTestId('plan-row-4').getByText(short(day(7))).waitFor();
+  assert.equal(await m.getByText('No date yet').count(), 4);
+  await m.getByTestId('plan-row-4').click();
+  await m.getByTestId('plan-remove').click();
+  await m.getByTestId('plan-remove').getByText('Tap again to remove it').waitFor();
+  await m.getByTestId('plan-remove').click();
+  await m.getByTestId('coach-planner').waitFor();
+  await m.getByTestId('plan-row-4').getByText('No date yet').waitFor();
+});
+await step('coach progress: by area against the first test, by drill, back to Deniz’s page', async () => {
+  await openDeniz();
+  await m.getByTestId('player-progress').click();
+  await m.getByTestId('coach-progress').waitFor();
+  await m.getByText(`Deniz · since ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(`${day(-10)}T12:00:00`))}`).waitFor();
+  const areas = m.getByTestId('progress-areas');
+  await areas.locator('li', { hasText: 'Serve' }).getByText('↑ Better').waitFor();
+  await areas.locator('li', { hasText: 'Backhand' }).getByText('→ Same').waitFor();
+  await m.getByTestId('progress-drills').getByText('38% → 88%').waitFor();
+  await m.getByTestId('progress-transfer').getByText('88% in practice, 63% in matches. Deniz uses it in matches about 3 times out of 4 compared with practice.', { exact: false }).waitFor();
+  await noOverflow(m, 'coach progress');
+  await shot(m, 'coach-progress');
+  await m.getByTestId('progress-all').click();
+  await m.waitForFunction(() => location.hash === '#progressall');
+  await openDeniz();
 });
 await step('coach: Drills and Matches open under the same bars', async () => {
   await m.getByTestId('nav-library').click();
@@ -547,6 +637,10 @@ await step('Persian on a 320px phone: the parent and coach homes fit', async () 
   for (const [email, path] of [
     ['aylin@example.com', 'dashboard'],
     ['mert@example.com', 'dashboard'],
+    ['mert@example.com', 'planner'],
+    ['mert@example.com', 'plansession-new'],
+    ['mert@example.com', 'progress'],
+    ['aylin@example.com', 'progress'],
   ]) {
     const p = await person({ viewport: { width: 320, height: 640 }, lang: 'fa' });
     await p.getByTestId('have-account').click();
@@ -556,8 +650,8 @@ await step('Persian on a 320px phone: the parent and coach homes fit', async () 
     await app(p);
     await go(p, path);
     await p.waitForTimeout(800);
-    await noOverflow(p, `${email} fa 320`);
-    if (email.startsWith('mert')) await shot(p, 'home-coach-fa-320');
+    await noOverflow(p, `${email} ${path} fa 320`);
+    if (email.startsWith('mert')) await shot(p, `${path}-coach-fa-320`);
     await p.context().close();
   }
 });
